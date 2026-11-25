@@ -12,6 +12,7 @@ class BusAttendanceRow {
     this.busOut,
     this.hours,
     this.submitted = false,
+    this.missing = false,
     this.recordIds = const [],
     this.date,
   });
@@ -25,6 +26,9 @@ class BusAttendanceRow {
   final String? busOut;
   final double? hours;
   final bool submitted;
+
+  /// Team labour with no punch on a Dubai day that did have bus punches.
+  final bool missing;
   final List<String> recordIds;
 
   /// Dubai work date (`YYYY-MM-DD`) when the row is one day of a range.
@@ -57,6 +61,7 @@ class BusAttendanceRow {
       busOut: _nullableText(json['bus_out']),
       hours: hours,
       submitted: tmBoolFromJson(json['submitted']),
+      missing: tmBoolFromJson(json['missing']),
       date: _nullableText(json['date']),
       recordIds: records is List
           ? [

@@ -175,6 +175,12 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     });
   }
 
+  String _dayLabel(BusAttendanceRow row) {
+    final parsed = DateTime.tryParse(_rowYmd(row));
+    if (parsed == null) return _rowYmd(row);
+    return DateFormat('EEE, d MMM yyyy').format(parsed);
+  }
+
   String _rowYmd(BusAttendanceRow row) {
     final raw = (row.date ?? '').trim();
     if (raw.length >= 10) return raw.substring(0, 10);
@@ -232,10 +238,9 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   bool _onTab(BusAttendanceRow row, _BusTab tab) {
     if (_submitted(row)) return tab == _BusTab.submitted;
-    if (row.isComplete || row.status == 'missing_out') {
-      return tab == _BusTab.bus;
-    }
-    return tab == _BusTab.missing;
+    if (row.missing) return tab == _BusTab.missing;
+    if (row.status != 'none') return tab == _BusTab.bus;
+    return false;
   }
 
   List<BusAttendanceRow> _visible(List<BusAttendanceRow> labours, _BusTab tab) {
@@ -244,15 +249,23 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         if (_onTab(row, tab)) row,
     ];
     final q = _query.trim().toLowerCase();
-    final matched = q.isEmpty
-        ? onTab
-        : onTab
-            .where(
+    final matched = List<BusAttendanceRow>.of(
+      q.isEmpty
+          ? onTab
+          : onTab.where(
               (row) =>
                   row.name.toLowerCase().contains(q) ||
                   row.empId.toLowerCase().contains(q),
-            )
-            .toList(growable: false);
+            ),
+    );
+    if (tab == _BusTab.missing) {
+      matched.sort((a, b) {
+        final byDate = _rowYmd(a).compareTo(_rowYmd(b));
+        if (byDate != 0) return byDate;
+        return _labourName(a).compareTo(_labourName(b));
+      });
+      return matched;
+    }
     final order = [for (var i = 0; i < matched.length; i++) i];
     order.sort((a, b) {
       final byRank = _rank(matched[a]).compareTo(_rank(matched[b]));
@@ -750,7 +763,12 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
               child: TimesheetEmptyState(message: _emptyText(tab)),
             )
           else
-            for (final row in visible) _card(row),
+            for (var i = 0; i < visible.length; i++) ...[
+              if (tab == _BusTab.missing &&
+                  (i == 0 || _rowYmd(visible[i - 1]) != _rowYmd(visible[i])))
+                _DayHeader(label: _dayLabel(visible[i])),
+              _card(visible[i]),
+            ],
           if (tab == _BusTab.bus && day.notInTeam.isNotEmpty) ...[
             const SizedBox(height: 8),
             _NotInTeamSection(
@@ -986,6 +1004,26 @@ class _DateBox extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DayHeader extends StatelessWidget {
+  const _DayHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+      child: Text(
+        label,
+        style: TimesheetModuleTypography.caption().copyWith(
+          color: TimesheetModuleColors.warmMuted,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
