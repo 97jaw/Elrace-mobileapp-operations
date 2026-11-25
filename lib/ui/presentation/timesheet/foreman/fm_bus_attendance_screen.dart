@@ -195,13 +195,6 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
     return row.isSubmitted || (key != null && _localSubmitted.contains(key));
   }
 
-  bool _ticked(BusAttendanceRow row) {
-    final key = _key(row);
-    if (_submitted(row)) return false;
-    if (row.isComplete && _withinSubmitWindow(row)) return true;
-    return key != null && _captured.containsKey(key);
-  }
-
   bool _ready(BusAttendanceRow row) {
     final key = _key(row);
     if (key == null || _submitted(row) || !_withinSubmitWindow(row)) {
@@ -212,8 +205,11 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
 
   int _rank(BusAttendanceRow row) {
     if (_submitted(row)) return 3;
-    if (_ticked(row)) return 0;
-    if (row.status == 'missing_in' || row.status == 'missing_out') return 1;
+    final key = _key(row);
+    if (row.isComplete || (key != null && _captured.containsKey(key))) {
+      return 0;
+    }
+    if (row.status == 'missing_out') return 1;
     return 2;
   }
 
@@ -642,10 +638,18 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
     final ready = visible.where(_ready).length;
     final allReadyOn = ready > 0 &&
         visible.where(_ready).every((row) => _selected.contains(_key(row)));
-    final busOk =
+    final complete =
         day.labours.where((row) => row.isComplete && !_submitted(row)).length;
-    final missing =
-        day.labours.where((row) => !row.isComplete && !_submitted(row)).length;
+    final inOnly = day.labours
+        .where((row) => row.status == 'missing_out' && !_submitted(row))
+        .length;
+    final noRecord = day.labours
+        .where(
+          (row) =>
+              !_submitted(row) &&
+              (row.status == 'none' || row.status == 'missing_in'),
+        )
+        .length;
     final submitted = day.labours.where(_submitted).length;
 
     return RefreshIndicator(
@@ -655,7 +659,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           Text(
-            'Bus ✓ $busOk  ·  Missing $missing  ·  Submitted $submitted',
+            'Complete $complete · In only $inOnly · No record $noRecord · Submitted $submitted',
             style: TimesheetModuleTypography.caption().copyWith(
               color: TimesheetModuleColors.warmMuted,
               fontWeight: FontWeight.w700,
@@ -719,6 +723,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
         !submitted &&
         _withinSubmitWindow(row) &&
         !row.isComplete &&
+        row.status != 'missing_out' &&
         !_captured.containsKey(key);
     return TmTimesheetEntryRow(
       homeLight: true,
@@ -738,9 +743,11 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
           ? const _SubmittedChip()
           : ready
               ? const _LiveTick()
-              : showCamera
-                  ? _BusCameraButton(onTap: () => _capture(row))
-                  : null,
+              : row.status == 'missing_out'
+                  ? const _WaitingOutChip()
+                  : showCamera
+                      ? _BusCameraButton(onTap: () => _capture(row))
+                      : null,
       row: {
         'date': _rowYmd(row),
         'date_time_end': row.busOut,
@@ -984,6 +991,30 @@ class _BusCameraButton extends StatelessWidget {
         'assets/png/capture_attendance.png',
         width: 30,
         height: 30,
+      ),
+    );
+  }
+}
+
+class _WaitingOutChip extends StatelessWidget {
+  const _WaitingOutChip();
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF8A5A00);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4D6),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        'In ✓ · waiting Out',
+        style: TimesheetModuleTypography.caption().copyWith(
+          color: ink,
+          fontWeight: FontWeight.w700,
+          fontSize: 10,
+        ),
       ),
     );
   }
