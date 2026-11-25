@@ -379,7 +379,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
         .subtract(const Duration(hours: 9));
     var end = DateTime(now.year, now.month, now.day, now.hour, now.minute);
     var breakHours = 1;
-    var selectedProject = _siteLocation?.matched ?? projects.first;
+    var selectedProject = _captureActions.projectForSubmit ?? projects.first;
 
     final confirmed = await TmTimesheetCaptureConfirmSheet.show(
       context,

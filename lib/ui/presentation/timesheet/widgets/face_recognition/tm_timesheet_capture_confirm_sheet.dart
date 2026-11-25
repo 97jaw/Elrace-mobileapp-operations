@@ -24,6 +24,43 @@ class TmConfirmLockedTime {
   final DateTime end;
 }
 
+/// In-progress project list used by the confirm sheet and by capture when
+/// the location gate is off.
+Future<Project?> tmPickTimesheetProject(
+  BuildContext context, {
+  required List<Project> projects,
+  String? selectedId,
+}) {
+  return showModalBottomSheet<Project>(
+    context: context,
+    backgroundColor: TimesheetModuleColors.warmGradientEnd,
+    builder: (ctx) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          for (final project in projects)
+            ListTile(
+              title: Text(
+                project.name,
+                style: TimesheetModuleTypography.body().copyWith(
+                  color: TimesheetModuleColors.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              trailing: project.id == selectedId
+                  ? Icon(
+                      PhosphorIcons.check(),
+                      color: TimesheetModuleColors.accent,
+                    )
+                  : null,
+              onTap: () => Navigator.of(ctx).pop(project),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Slide-up confirm sheet before submitting captured timesheets.
 abstract final class TmTimesheetCaptureConfirmSheet {
   static Future<bool> show(
@@ -145,33 +182,10 @@ class _TmTimesheetCaptureConfirmSheetBodyState
 
   Future<void> _pickProject() async {
     if (!widget.enableProjectPicker || _projects.isEmpty) return;
-    final picked = await showModalBottomSheet<Project>(
-      context: context,
-      backgroundColor: TimesheetModuleColors.warmGradientEnd,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final project in _projects)
-              ListTile(
-                title: Text(
-                  project.name,
-                  style: TimesheetModuleTypography.body().copyWith(
-                    color: TimesheetModuleColors.ink,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                trailing: project.id == _project?.id
-                    ? Icon(
-                        PhosphorIcons.check(),
-                        color: TimesheetModuleColors.accent,
-                      )
-                    : null,
-                onTap: () => Navigator.of(ctx).pop(project),
-              ),
-          ],
-        ),
-      ),
+    final picked = await tmPickTimesheetProject(
+      context,
+      projects: _projects,
+      selectedId: _project?.id,
     );
     if (picked == null || !mounted) return;
     setState(() => _project = picked);

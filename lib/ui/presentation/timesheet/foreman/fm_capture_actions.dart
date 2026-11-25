@@ -65,7 +65,14 @@ class FmCaptureActions {
   final bool Function() _readSubmitInFlight;
   final void Function(bool value) _writeSubmitInFlight;
 
+  /// Project chosen from the list when the location gate is off and no site
+  /// is resolved. Kept for later captures and for submit on this screen.
+  Project? _manualProject;
+
   Project? get _captureProject => _readCaptureProject();
+
+  /// Located site, or the project picked while the location gate is off.
+  Project? get projectForSubmit => _captureProject ?? _manualProject;
 
   bool get _submitInFlight => _readSubmitInFlight();
 
@@ -125,6 +132,9 @@ class FmCaptureActions {
 
   /// Ensures a site is resolved within threshold; otherwise shows the map
   /// popup and returns null (camera must not open).
+  ///
+  /// When `capture_location_required` is false, a missing site opens the
+  /// in-progress project list instead of the map. A missing key keeps the gate.
   Future<Project?> requireCaptureProject(
     TimesheetProjectBuckets buckets,
   ) async {
@@ -134,6 +144,27 @@ class FmCaptureActions {
         const SnackBar(content: Text('No active sites available')),
       );
       return null;
+    }
+    final locationRequired = await ref
+        .read(timesheetApiClientProvider)
+        .fetchCaptureLocationRequired();
+    if (!context.mounted) return null;
+    if (!locationRequired) {
+      final located = _captureProject;
+      if (located != null) return located;
+      final remembered = _manualProject;
+      if (remembered != null &&
+          buckets.inProgress.any((project) => project.id == remembered.id)) {
+        return remembered;
+      }
+      final picked = await tmPickTimesheetProject(
+        context,
+        projects: buckets.inProgress,
+        selectedId: remembered?.id,
+      );
+      if (picked == null) return null;
+      _manualProject = picked;
+      return picked;
     }
     var project = _captureProject;
     if (project == null) {
@@ -229,7 +260,8 @@ class FmCaptureActions {
         .subtract(const Duration(hours: 9));
     var end = DateTime(day.year, day.month, day.day, today.hour, today.minute);
     var breakHours = 1;
-    Project? selectedProject = _captureProject ?? projects.first;
+    Project? selectedProject =
+        _captureProject ?? _manualProject ?? projects.first;
 
     final confirmed = await TmTimesheetCaptureConfirmSheet.show(
       context,

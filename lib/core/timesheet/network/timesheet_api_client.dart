@@ -352,6 +352,28 @@ class TimesheetApiClient {
     }
   }
 
+  /// Whether the camera must wait for a located site.
+  ///
+  /// Read on each capture. A missing key, or a failed call, keeps the gate on.
+  Future<bool> fetchCaptureLocationRequired() async {
+    if (!_useLiveOdoo) return true;
+    try {
+      final body = await _transport.postJsonRpc(
+        TimesheetOdooApiCatalog.submitPolicy,
+        params: _scoped(const <String, dynamic>{}),
+      );
+      final result = _transport.parseResult(body, debugLabel: 'submit_policy');
+      final data = _unwrapOdooSuccessMap(result);
+      if (data == null || !data.containsKey('capture_location_required')) {
+        return true;
+      }
+      return _captureLocationRequired(data['capture_location_required']);
+    } catch (error) {
+      debugPrint('TimesheetApiClient.fetchCaptureLocationRequired: $error');
+      return true;
+    }
+  }
+
   /// Per-foreman submission summary for a project (Site Management monitor).
   ///
   /// Backed by the new `/timesheet/project_foremen_summary` endpoint. Returns an
@@ -1543,6 +1565,13 @@ class TimesheetApiClient {
       }),
     ];
   }
+}
+
+bool _captureLocationRequired(Object? raw) {
+  if (raw is bool) return raw;
+  final text = raw?.toString().trim().toLowerCase() ?? '';
+  if (text == 'false' || text == '0' || text == 'no') return false;
+  return true;
 }
 
 /// One page from `POST /api/v2/timesheet/my_submitted`.
