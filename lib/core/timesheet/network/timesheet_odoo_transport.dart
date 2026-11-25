@@ -69,13 +69,17 @@ class TimesheetOdooTransport {
     required Map<String, dynamic> params,
     bool withAuth = true,
     CancelToken? cancelToken,
+    Duration? receiveTimeout,
   }) async {
     final legacyPath = TimesheetOdooApiCatalog.legacyFallback[path];
     Future<Map<String, dynamic>> post(String p) async {
       final response = await _dio.post<dynamic>(
         '$baseUrl$p',
         data: {'jsonrpc': '2.0', 'params': params},
-        options: Options(headers: _headers(withAuth: withAuth)),
+        options: Options(
+          headers: _headers(withAuth: withAuth),
+          receiveTimeout: receiveTimeout,
+        ),
         cancelToken: cancelToken,
       );
       return _normalizeBody(response.data);

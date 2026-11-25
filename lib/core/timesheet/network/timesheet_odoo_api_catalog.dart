@@ -52,6 +52,9 @@ abstract final class TimesheetOdooApiCatalog {
   /// Timesheet rows for a task on a date (used by `EmptyShiftPage`).
   static const String taskTimesheetsList = '/v2/task/timesheets/list';
 
+  /// Foreman bus punches for one Dubai work date. Flag off → `{status: disabled}`.
+  static const String busAttendance = '/v2/timesheet/bus_attendance';
+
   /// Timesheet rows for a project in a date range (Recent / Show all).
   /// Queries analytic lines by ``project_id`` — does not depend on tasks/list.
   static const String projectTimesheetsList = '/v2/project/timesheets/list';

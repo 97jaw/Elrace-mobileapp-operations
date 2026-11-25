@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:el_race/core/timesheet/models/bus_attendance_row.dart';
 import 'package:el_race/core/timesheet/models/timesheet_foreman_summary.dart';
 import 'package:el_race/core/timesheet/models/timesheet_models.dart';
 import 'package:el_race/core/timesheet/network/timesheet_api_client.dart';
@@ -407,6 +408,13 @@ final timesheetForemanLaborsProvider =
   }
   members.sort((a, b) => a.name.compareTo(b.name));
   return members;
+});
+
+/// Bus punches for one Dubai work date. Recreated when the date changes.
+final busAttendanceDayProvider = FutureProvider.autoDispose
+    .family<BusAttendanceDay, DateTime>((ref, date) {
+  final day = DateTime(date.year, date.month, date.day);
+  return ref.watch(timesheetApiClientProvider).fetchBusAttendance(day);
 });
 
 /// Pending (captured but not yet submitted) attendance held for up to 1 hour.

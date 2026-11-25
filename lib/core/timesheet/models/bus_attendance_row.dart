@@ -1,0 +1,132 @@
+import 'timesheet_model_parsers.dart';
+
+/// One labour on the bus attendance day, or a punch for someone outside the team.
+class BusAttendanceRow {
+  const BusAttendanceRow({
+    required this.empId,
+    required this.name,
+    required this.status,
+    this.employeeId,
+    this.image,
+    this.busIn,
+    this.busOut,
+    this.hours,
+    this.submitted = false,
+    this.recordIds = const [],
+  });
+
+  final int? employeeId;
+  final String empId;
+  final String name;
+  final String? image;
+  final String status;
+  final String? busIn;
+  final String? busOut;
+  final double? hours;
+  final bool submitted;
+  final List<String> recordIds;
+
+  bool get isComplete => status == 'complete';
+
+  bool get isSubmitted => submitted;
+
+  factory BusAttendanceRow.fromJson(Map<String, dynamic> json) {
+    final hoursRaw = json['hours'];
+    double? hours;
+    if (hoursRaw is num) {
+      hours = hoursRaw.toDouble();
+    } else if (hoursRaw != null &&
+        hoursRaw.toString().isNotEmpty &&
+        hoursRaw.toString().toLowerCase() != 'false') {
+      hours = double.tryParse(hoursRaw.toString());
+    }
+    final records = json['record_ids'];
+    return BusAttendanceRow(
+      employeeId: tmIntOrNullFromJson(json['employee_id']),
+      empId: tmStringFromJson(json['emp_id']),
+      name: tmStringFromJson(json['name']),
+      image: _nullableText(json['image']),
+      status: tmStringFromJson(json['status']).isEmpty
+          ? 'none'
+          : tmStringFromJson(json['status']),
+      busIn: _nullableText(json['bus_in']),
+      busOut: _nullableText(json['bus_out']),
+      hours: hours,
+      submitted: tmBoolFromJson(json['submitted']),
+      recordIds: records is List
+          ? [
+              for (final id in records)
+                if (id != null && id.toString().isNotEmpty) id.toString(),
+            ]
+          : const [],
+    );
+  }
+}
+
+/// One Dubai work date from `POST /api/v2/timesheet/bus_attendance`.
+class BusAttendanceDay {
+  const BusAttendanceDay({
+    required this.date,
+    this.sourceFreshAt,
+    this.labours = const [],
+    this.notInTeam = const [],
+    this.disabled = false,
+    this.errorCode,
+    this.errorMessage,
+  });
+
+  final String date;
+  final String? sourceFreshAt;
+  final List<BusAttendanceRow> labours;
+  final List<BusAttendanceRow> notInTeam;
+  final bool disabled;
+  final String? errorCode;
+  final String? errorMessage;
+
+  bool get hasError => (errorCode ?? '').isNotEmpty;
+
+  factory BusAttendanceDay.disabled(DateTime date) {
+    return BusAttendanceDay(date: _ymd(date), disabled: true);
+  }
+
+  factory BusAttendanceDay.error({
+    required DateTime date,
+    required String code,
+    required String message,
+  }) {
+    return BusAttendanceDay(
+      date: _ymd(date),
+      errorCode: code,
+      errorMessage: message,
+    );
+  }
+
+  factory BusAttendanceDay.fromJson(Map<String, dynamic> json) {
+    return BusAttendanceDay(
+      date: tmStringFromJson(json['date']),
+      sourceFreshAt: _nullableText(json['source_fresh_at']),
+      labours: _rows(json['labours']),
+      notInTeam: _rows(json['not_in_team']),
+    );
+  }
+}
+
+List<BusAttendanceRow> _rows(Object? raw) {
+  if (raw is! List) return const [];
+  return [
+    for (final row in raw)
+      if (row is Map) BusAttendanceRow.fromJson(Map<String, dynamic>.from(row)),
+  ];
+}
+
+String? _nullableText(Object? value) {
+  final text = tmStringFromJson(value).trim();
+  return text.isEmpty ? null : text;
+}
+
+String _ymd(DateTime value) {
+  final y = value.year.toString().padLeft(4, '0');
+  final m = value.month.toString().padLeft(2, '0');
+  final d = value.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}

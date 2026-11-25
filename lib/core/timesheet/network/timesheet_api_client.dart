@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:el_race/core/services/device_details_headers.dart';
+import 'package:el_race/core/timesheet/models/bus_attendance_row.dart';
 import 'package:el_race/core/timesheet/models/timesheet_foreman_summary.dart';
 import 'package:el_race/core/timesheet/models/timesheet_model_parsers.dart'
     show tmIntOrNullFromJson;
@@ -90,6 +91,7 @@ class TimesheetApiClient {
     required String role,
     bool hrWideScope = false,
     String status = 'in_progress',
+
     /// When false (foreman home), skip server-side completed_count work.
     bool includeCompletedCount = true,
   }) async {
@@ -738,6 +740,75 @@ class TimesheetApiClient {
   // ---------------------------------------------------------------------------
   // Live Odoo loaders
   // ---------------------------------------------------------------------------
+
+  /// Bus punches for the foreman's team on one Dubai work date.
+  ///
+  /// Receive timeout is 45s because the proxy may page the bus API.
+  /// `disabled` means the server flag is off. Other failures keep the
+  /// server message (`BUS_AUTH`, `BUS_TIMEOUT`, `BUS_ERROR`).
+  Future<BusAttendanceDay> fetchBusAttendance(DateTime date) async {
+    final day = DateTime(date.year, date.month, date.day);
+    if (!_useLiveOdoo) {
+      return BusAttendanceDay.error(
+        date: day,
+        code: 'BUS_ERROR',
+        message: 'Not signed in',
+      );
+    }
+    try {
+      final body = await _transport.postJsonRpc(
+        TimesheetOdooApiCatalog.busAttendance,
+        params: _scoped(<String, dynamic>{'date': _formatDate(day)}),
+        receiveTimeout: const Duration(seconds: 45),
+      );
+      final result = body['result'];
+      if (result is Map) {
+        final status = result['status']?.toString();
+        if (status == 'disabled') {
+          return BusAttendanceDay.disabled(day);
+        }
+        if (status == 'error') {
+          return BusAttendanceDay.error(
+            date: day,
+            code: result['code']?.toString() ?? 'BUS_ERROR',
+            message: result['message']?.toString() ?? 'Bus attendance failed',
+          );
+        }
+        final data = result['data'];
+        if (data is Map) {
+          return BusAttendanceDay.fromJson(Map<String, dynamic>.from(data));
+        }
+      }
+      if (body['error'] != null) {
+        final message = body['error']?.toString() ?? 'Bus attendance failed';
+        return BusAttendanceDay.error(
+          date: day,
+          code: 'BUS_ERROR',
+          message: message,
+        );
+      }
+      return BusAttendanceDay.error(
+        date: day,
+        code: 'BUS_ERROR',
+        message: 'Bus attendance failed',
+      );
+    } on DioException catch (error) {
+      final timedOut = error.type.name.toLowerCase().contains('timeout');
+      return BusAttendanceDay.error(
+        date: day,
+        code: timedOut ? 'BUS_TIMEOUT' : 'BUS_ERROR',
+        message: timedOut
+            ? 'Bus attendance timed out'
+            : (error.message ?? 'Bus attendance failed'),
+      );
+    } on TimesheetOdooException catch (error) {
+      return BusAttendanceDay.error(
+        date: day,
+        code: 'BUS_ERROR',
+        message: error.message,
+      );
+    }
+  }
 
   /// Live `hr.employee` x_labor_ids / x_foreman_ids (+ member cards).
   Future<TimesheetHrEmployeeScope> fetchMyHrScope() async {
