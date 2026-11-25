@@ -624,19 +624,17 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
           _RangeRow(
             fromLabel: DateFormat('d MMM yyyy').format(_from),
             toLabel: DateFormat('d MMM yyyy').format(_to),
-            freshAt: dayAsync.asData?.value.sourceFreshAt,
             onFrom: () => _pickBound(true),
             onTo: () => _pickBound(false),
             onRefresh: _refresh,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           TmSearchField(
             hintText: 'Search name or file ID',
             onDebouncedChanged: (value) => setState(() => _query = value),
           ),
           const SizedBox(height: 8),
           _tabBar(dayAsync.asData?.value),
-          _selectAll(dayAsync.asData?.value),
           Expanded(
               child: dayAsync.when(
             loading: () => const TimesheetLoadingState(
@@ -667,10 +665,18 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
                   ),
                 );
               }
-              return TabBarView(
-                controller: _tabs,
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final tab in _BusTab.values) _list(day, tab),
+                  _resultLine(day),
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabs,
+                      children: [
+                        for (final tab in _BusTab.values) _list(day, tab),
+                      ],
+                    ),
+                  ),
                 ],
               );
             },
@@ -692,64 +698,133 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     final submitted =
         labours.where((row) => _onTab(row, _BusTab.submitted)).length;
     final active = _activeTab;
-    return TabBar(
-      controller: _tabs,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
-      indicatorSize: TabBarIndicatorSize.label,
-      indicatorWeight: 3,
-      indicatorColor: _tabTone(active).foreground,
-      dividerColor: TimesheetModuleColors.glassBorder,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      tabs: [
-        _toneTab(_BusTab.bus, 'Bus ($bus)', active),
-        _toneTab(_BusTab.missing, 'Missing ($missing)', active),
-        _toneTab(_BusTab.submitted, 'Submitted ($submitted)', active),
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Row(
+            children: [
+              for (final tab in _BusTab.values)
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: tab == active
+                          ? TimesheetModuleColors.accentTint
+                          : Colors.transparent,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        TabBar(
+          controller: _tabs,
+          indicatorSize: TabBarIndicatorSize.label,
+          indicatorWeight: 3,
+          indicator: const UnderlineTabIndicator(
+            borderSide: BorderSide(
+              width: 3,
+              color: TimesheetModuleColors.accent,
+            ),
+            borderRadius: BorderRadius.all(Radius.circular(3)),
+          ),
+          dividerColor: TimesheetModuleColors.glassBorder,
+          dividerHeight: 1,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          tabs: [
+            _statusTab(
+              label: 'Bus ($bus)',
+              icon: PhosphorIcons.bus(),
+              iconColor: const Color(0xFF16A34A),
+              selected: active == _BusTab.bus,
+            ),
+            _statusTab(
+              label: 'Missing ($missing)',
+              icon: PhosphorIcons.warningCircle(),
+              iconColor: const Color(0xFFDC2626),
+              selected: active == _BusTab.missing,
+            ),
+            _statusTab(
+              label: 'Submitted ($submitted)',
+              icon: PhosphorIcons.checkCircle(),
+              iconColor: const Color(0xFF64748B),
+              selected: active == _BusTab.submitted,
+            ),
+          ],
+        ),
       ],
     );
   }
 
-  Widget _toneTab(_BusTab tab, String label, _BusTab active) {
-    final tone = _tabTone(tab);
-    final selected = tab == active;
-    final background = selected ? tone.background : _lighter(tone.background);
-    final foreground = selected ? tone.foreground : _lighter(tone.foreground);
+  Widget _statusTab({
+    required String label,
+    required IconData icon,
+    required Color iconColor,
+    required bool selected,
+  }) {
     return Tab(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TimesheetModuleTypography.caption().copyWith(
-            color: foreground,
-            fontWeight: FontWeight.w700,
+      height: 40,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: iconColor),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.fade,
+            style: TimesheetModuleTypography.caption().copyWith(
+              color: selected
+                  ? TimesheetModuleColors.accent
+                  : TimesheetModuleColors.warmMuted,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
-  Widget _selectAll(BusAttendanceDay? day) {
-    if (day == null || _activeTab == _BusTab.submitted) {
-      return const SizedBox(height: 8);
-    }
+  Widget _resultLine(BusAttendanceDay day) {
     final visible = _visible(_people(day), _activeTab);
-    if (!visible.any(_ready)) return const SizedBox(height: 8);
-    return Align(
-      alignment: Alignment.centerRight,
-      child: TextButton(
-        onPressed: () => _selectAllReady(visible),
-        child: Text(
-          'Select all ready',
-          style: TimesheetModuleTypography.caption().copyWith(
-            color: TimesheetModuleColors.accent,
-            fontWeight: FontWeight.w700,
+    final count = visible.length;
+    final showSelect = _activeTab != _BusTab.submitted && visible.any(_ready);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Text(
+            count == 1 ? '1 result' : '$count results',
+            style: TimesheetModuleTypography.caption().copyWith(
+              color: TimesheetModuleColors.warmMuted,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-        ),
+          const Spacer(),
+          if (showSelect)
+            TextButton(
+              onPressed: () => _selectAllReady(visible),
+              style: TextButton.styleFrom(
+                foregroundColor: TimesheetModuleColors.accent,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                'Select all ready',
+                style: TimesheetModuleTypography.caption().copyWith(
+                  color: TimesheetModuleColors.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -917,12 +992,6 @@ String _clock(String? raw) {
   return raw;
 }
 
-String _freshAt(String raw) {
-  final parsed = DateTime.tryParse(raw);
-  if (parsed == null) return raw;
-  return DateFormat('HH:mm').format(parsed.toLocal());
-}
-
 String _errorMessage(BusAttendanceDay day) {
   final message = (day.errorMessage ?? '').trim();
   if (message.isNotEmpty) return message;
@@ -957,7 +1026,6 @@ class _RangeRow extends StatelessWidget {
   const _RangeRow({
     required this.fromLabel,
     required this.toLabel,
-    required this.freshAt,
     required this.onFrom,
     required this.onTo,
     required this.onRefresh,
@@ -965,15 +1033,12 @@ class _RangeRow extends StatelessWidget {
 
   final String fromLabel;
   final String toLabel;
-  final String? freshAt;
   final VoidCallback onFrom;
   final VoidCallback onTo;
   final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    final stamp = (freshAt ?? '').trim();
-    final when = stamp.isEmpty ? '—' : _freshAt(stamp);
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 6, 2, 6),
       decoration: BoxDecoration(
@@ -991,14 +1056,6 @@ class _RangeRow extends StatelessWidget {
             child: _DateBox(label: 'To', value: toLabel, onTap: onTo),
           ),
           const SizedBox(width: 6),
-          Text(
-            'Bus $when',
-            maxLines: 1,
-            style: TimesheetModuleTypography.caption().copyWith(
-              color: TimesheetModuleColors.ink,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
           IconButton(
             tooltip: 'Refresh',
             visualDensity: VisualDensity.compact,
@@ -1016,23 +1073,6 @@ class _RangeRow extends StatelessWidget {
     );
   }
 }
-
-class _TabTone {
-  const _TabTone(this.background, this.foreground);
-
-  final Color background;
-  final Color foreground;
-}
-
-_TabTone _tabTone(_BusTab tab) {
-  return switch (tab) {
-    _BusTab.bus => const _TabTone(Color(0xFFDCFCE7), Color(0xFF16A34A)),
-    _BusTab.missing => const _TabTone(Color(0xFFFEE2E2), Color(0xFFDC2626)),
-    _BusTab.submitted => const _TabTone(Color(0xFFF1F5F9), Color(0xFF64748B)),
-  };
-}
-
-Color _lighter(Color color) => Color.lerp(Colors.white, color, 0.42)!;
 
 class _DateBox extends StatelessWidget {
   const _DateBox({
