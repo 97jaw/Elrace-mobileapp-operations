@@ -32,9 +32,12 @@ class FmBusAttendanceScreen extends ConsumerStatefulWidget {
       _FmBusAttendanceScreenState();
 }
 
+enum _BusTab { bus, missing, submitted }
+
 class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
   late DateTime _from;
   late DateTime _to;
+  _BusTab _tab = _BusTab.bus;
   String _query = '';
   final Set<String> _selected = {};
   final Map<String, TimesheetCaptureSessionEntry> _captured = {};
@@ -213,11 +216,23 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
     return 2;
   }
 
+  bool _onTab(BusAttendanceRow row, _BusTab tab) {
+    if (_submitted(row)) return tab == _BusTab.submitted;
+    if (row.isComplete || row.status == 'missing_out') {
+      return tab == _BusTab.bus;
+    }
+    return tab == _BusTab.missing;
+  }
+
   List<BusAttendanceRow> _visible(List<BusAttendanceRow> labours) {
+    final onTab = [
+      for (final row in labours)
+        if (_onTab(row, _tab)) row,
+    ];
     final q = _query.trim().toLowerCase();
     final matched = q.isEmpty
-        ? labours
-        : labours
+        ? onTab
+        : onTab
             .where(
               (row) =>
                   row.name.toLowerCase().contains(q) ||
@@ -573,20 +588,38 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _HeaderCard(
+            freshAt: dayAsync.asData?.value.sourceFreshAt,
+            onRefresh: _refresh,
+          ),
+          const SizedBox(height: 10),
           Row(
             children: [
-              _DateChip(
-                label: 'From ${DateFormat('d MMM').format(_from)}',
-                onTap: () => _pickBound(true),
+              Expanded(
+                child: _DateBox(
+                  label: 'From',
+                  value: DateFormat('d MMM yyyy').format(_from),
+                  onTap: () => _pickBound(true),
+                ),
               ),
               const SizedBox(width: 8),
-              _DateChip(
-                label: 'To ${DateFormat('d MMM').format(_to)}',
-                onTap: () => _pickBound(false),
+              Expanded(
+                child: _DateBox(
+                  label: 'To',
+                  value: DateFormat('d MMM yyyy').format(_to),
+                  onTap: () => _pickBound(false),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 10),
+          _tabs(dayAsync.asData?.value),
+          const SizedBox(height: 8),
+          TmSearchField(
+            hintText: 'Search name or file ID',
+            onDebouncedChanged: (value) => setState(() => _query = value),
+          ),
+          const SizedBox(height: 8),
           Expanded(
               child: dayAsync.when(
             loading: () => const TimesheetLoadingState(
@@ -633,24 +666,71 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
     );
   }
 
+  Widget _tabs(BusAttendanceDay? day) {
+    final labours = day?.labours ?? const <BusAttendanceRow>[];
+    final bus = labours.where((row) => _onTab(row, _BusTab.bus)).length;
+    final missing = labours.where((row) => _onTab(row, _BusTab.missing)).length;
+    final submitted =
+        labours.where((row) => _onTab(row, _BusTab.submitted)).length;
+    final visible =
+        day == null ? const <BusAttendanceRow>[] : _visible(labours);
+    final ready = visible.where(_ready).length;
+    final showSelect = _tab != _BusTab.submitted && ready > 0;
+
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _TabPill(
+                  label: 'Bus ($bus)',
+                  active: _tab == _BusTab.bus,
+                  onTap: () => setState(() => _tab = _BusTab.bus),
+                ),
+                const SizedBox(width: 8),
+                _TabPill(
+                  label: 'Missing ($missing)',
+                  active: _tab == _BusTab.missing,
+                  onTap: () => setState(() => _tab = _BusTab.missing),
+                ),
+                const SizedBox(width: 8),
+                _TabPill(
+                  label: 'Submitted ($submitted)',
+                  active: _tab == _BusTab.submitted,
+                  onTap: () => setState(() => _tab = _BusTab.submitted),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (showSelect)
+          TextButton(
+            onPressed: () => _selectAllReady(visible),
+            child: Text(
+              'Select all ready',
+              style: TimesheetModuleTypography.caption().copyWith(
+                color: TimesheetModuleColors.accent,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _emptyText() {
+    if (_query.trim().isNotEmpty) return 'No matching labours';
+    return switch (_tab) {
+      _BusTab.bus => 'No one on the bus for these dates',
+      _BusTab.missing => 'No missing records',
+      _BusTab.submitted => 'Nothing submitted for these dates',
+    };
+  }
+
   Widget _list(BusAttendanceDay day) {
     final visible = _visible(day.labours);
-    final ready = visible.where(_ready).length;
-    final allReadyOn = ready > 0 &&
-        visible.where(_ready).every((row) => _selected.contains(_key(row)));
-    final complete =
-        day.labours.where((row) => row.isComplete && !_submitted(row)).length;
-    final inOnly = day.labours
-        .where((row) => row.status == 'missing_out' && !_submitted(row))
-        .length;
-    final noRecord = day.labours
-        .where(
-          (row) =>
-              !_submitted(row) &&
-              (row.status == 'none' || row.status == 'missing_in'),
-        )
-        .length;
-    final submitted = day.labours.where(_submitted).length;
 
     return RefreshIndicator(
       color: TimesheetModuleColors.accent,
@@ -658,47 +738,10 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          Text(
-            'Complete $complete · In only $inOnly · No record $noRecord · Submitted $submitted',
-            style: TimesheetModuleTypography.caption().copyWith(
-              color: TimesheetModuleColors.warmMuted,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          if ((day.sourceFreshAt ?? '').isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Bus data as of ${_freshAt(day.sourceFreshAt!)}',
-              style: TimesheetModuleTypography.caption().copyWith(
-                color: TimesheetModuleColors.warmMuted,
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          TmSearchField(
-            hintText: 'Search name or file ID',
-            onDebouncedChanged: (value) => setState(() => _query = value),
-          ),
-          if (ready > 0)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => _selectAllReady(visible),
-                child: Text(
-                  allReadyOn ? 'Clear selection' : 'Select all ready',
-                  style: TimesheetModuleTypography.caption().copyWith(
-                    color: TimesheetModuleColors.accent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            )
-          else
-            const SizedBox(height: 12),
           if (visible.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: TimesheetEmptyState(message: 'No matching labours'),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: TimesheetEmptyState(message: _emptyText()),
             )
           else
             for (final row in visible) _card(row),
@@ -837,45 +880,150 @@ Widget _scrollFill({
   );
 }
 
-class _DateChip extends StatelessWidget {
-  const _DateChip({required this.label, required this.onTap});
+class _HeaderCard extends StatelessWidget {
+  const _HeaderCard({required this.freshAt, required this.onRefresh});
+
+  final String? freshAt;
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final stamp = (freshAt ?? '').trim();
+    final when = stamp.isEmpty ? '—' : _freshAt(stamp);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: TimesheetModuleColors.glassSurface,
+        borderRadius: BorderRadius.circular(TimesheetModuleLayout.cardRadiusMd),
+        border: Border.all(color: TimesheetModuleColors.glassBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Bus Attendance',
+                  style: TimesheetModuleTypography.h2().copyWith(
+                    color: TimesheetModuleColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Bus data as of $when',
+                  style: TimesheetModuleTypography.caption().copyWith(
+                    color: TimesheetModuleColors.warmMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: () => onRefresh(),
+            icon: Icon(
+              PhosphorIcons.arrowClockwise(),
+              color: TimesheetModuleColors.accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DateBox extends StatelessWidget {
+  const _DateBox({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
 
   final String label;
+  final String value;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Material(
-        color: TimesheetModuleColors.glassSurface,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: TimesheetModuleColors.glassBorder),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  PhosphorIcons.calendarBlank(),
-                  size: 16,
-                  color: TimesheetModuleColors.accent,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
+    return Material(
+      color: TimesheetModuleColors.glassSurface,
+      borderRadius: BorderRadius.circular(TimesheetModuleLayout.cardRadiusSm),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(TimesheetModuleLayout.cardRadiusSm),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius:
+                BorderRadius.circular(TimesheetModuleLayout.cardRadiusSm),
+            border: Border.all(color: TimesheetModuleColors.glassBorder),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                PhosphorIcons.calendarBlank(),
+                size: 16,
+                color: TimesheetModuleColors.accent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '$label $value',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TimesheetModuleTypography.caption().copyWith(
                     color: TimesheetModuleColors.ink,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TabPill extends StatelessWidget {
+  const _TabPill({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: active
+          ? TimesheetModuleColors.accent
+          : TimesheetModuleColors.glassSurface,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active
+                  ? TimesheetModuleColors.accent
+                  : TimesheetModuleColors.glassBorder,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TimesheetModuleTypography.caption().copyWith(
+              color: active
+                  ? TimesheetModuleColors.surface
+                  : TimesheetModuleColors.ink,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
