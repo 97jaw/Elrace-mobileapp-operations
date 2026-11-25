@@ -21,7 +21,6 @@ import 'package:el_race/ui/presentation/timesheet/foreman/fm_capture_actions.dar
 import 'package:el_race/ui/presentation/timesheet/foreman/fm_timesheet_capture_submit_screen.dart';
 import 'package:el_race/ui/presentation/timesheet/models/timesheet_capture_session_entry.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
-import 'package:el_race/ui/presentation/timesheet/timesheet_chat_launcher.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_route_args.dart';
 import 'package:el_race/ui/presentation/home_screen/repository/location_reop.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_documents_list_screen.dart';
@@ -191,7 +190,7 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
         backgroundColor: TimesheetModuleColors.warmGradientEnd,
         bottomNavigationBar: TmBottomNavBar(
           homeLight: true,
-          fabIcon: PhosphorIcons.chatCircleText(),
+          fabIcon: PhosphorIcons.users(),
           items: [
             TmBottomNavItem(label: 'Home', icon: PhosphorIcons.house()),
             if (pdfEnabled)
@@ -211,7 +210,7 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
               );
             }
           },
-          onFabTap: () => TimesheetChatLauncher.open(context, ref),
+          onFabTap: () => unawaited(_openYourTeam()),
         ),
         body: DecoratedBox(
           decoration: const BoxDecoration(
@@ -349,7 +348,7 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                                 children: [
                                   Expanded(
                                     child: _HomeShortcutCard(
-                                      title: 'Bus Attendance',
+                                      title: 'Attendance',
                                       subtitle: 'Team bus in/out',
                                       icon: PhosphorIcons.bus(),
                                       gradient: const LinearGradient(
@@ -440,6 +439,26 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
     ref.read(timesheetApiClientProvider).clearCache();
     ref.invalidate(timesheetHrScopeProvider);
     return ref.refresh(timesheetForemanLaborsProvider.future);
+  }
+
+  Future<void> _openYourTeam() async {
+    TimesheetProjectBuckets? buckets =
+        ref.read(timesheetProjectBucketsProvider).asData?.value;
+    if (buckets == null) {
+      try {
+        buckets = await ref.read(timesheetProjectBucketsProvider.future);
+      } catch (_) {
+        buckets = null;
+      }
+    }
+    if (!mounted) return;
+    if (buckets == null || buckets.inProgress.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No active sites available')),
+      );
+      return;
+    }
+    await _showLabors(buckets);
   }
 
   Future<void> _showLabors(TimesheetProjectBuckets buckets) async {
