@@ -95,6 +95,7 @@ abstract final class TimesheetOdooApiCatalog {
 /// JSON-RPC `params` for `POST /api/timesheet/submit`.
 /// FM maps capture UI → these keys; HR task sheet uses the same shape.
 abstract final class TimesheetSubmitParams {
+  static const String id = 'id';
   static const String projectId = 'project_id';
   static const String taskId = 'task_id';
   static const String name = 'name';

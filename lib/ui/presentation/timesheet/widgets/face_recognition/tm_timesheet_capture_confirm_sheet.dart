@@ -810,3 +810,164 @@ class _CaptureRow extends StatelessWidget {
     );
   }
 }
+
+/// Edit start, end, and break of one submitted line. Project and employee stay fixed.
+class TmTimesheetLineEditSheet {
+  static Future<void> show(
+    BuildContext context, {
+    required String title,
+    required DateTime start,
+    required DateTime end,
+    required int breakHours,
+    required Future<String?> Function(
+      DateTime start,
+      DateTime end,
+      int breakHours,
+    ) onSave,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _TmTimesheetLineEditSheet(
+        title: title,
+        start: start,
+        end: end,
+        breakHours: breakHours,
+        onSave: onSave,
+      ),
+    );
+  }
+}
+
+class _TmTimesheetLineEditSheet extends StatefulWidget {
+  const _TmTimesheetLineEditSheet({
+    required this.title,
+    required this.start,
+    required this.end,
+    required this.breakHours,
+    required this.onSave,
+  });
+
+  final String title;
+  final DateTime start;
+  final DateTime end;
+  final int breakHours;
+  final Future<String?> Function(
+    DateTime start,
+    DateTime end,
+    int breakHours,
+  ) onSave;
+
+  @override
+  State<_TmTimesheetLineEditSheet> createState() =>
+      _TmTimesheetLineEditSheetState();
+}
+
+class _TmTimesheetLineEditSheetState extends State<_TmTimesheetLineEditSheet> {
+  late DateTime _start = widget.start;
+  late DateTime _end = widget.end;
+  late int _break = widget.breakHours;
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final message = await widget.onSave(_start, _end, _break);
+    if (!mounted) return;
+    if (message == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _error = message;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: TimesheetModuleColors.warmGradient,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.title,
+            style: TimesheetModuleTypography.h2().copyWith(
+              color: TimesheetModuleColors.ink,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _DateTimeChip(
+                  label: 'Start',
+                  value: _start,
+                  onTap: () =>
+                      _TmTimesheetCaptureConfirmSheetBodyState._pickDateTime(
+                    context,
+                    _start,
+                    (value) => setState(() => _start = value),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _DateTimeChip(
+                  label: 'End',
+                  value: _end,
+                  onTap: () =>
+                      _TmTimesheetCaptureConfirmSheetBodyState._pickDateTime(
+                    context,
+                    _end,
+                    (value) => setState(() => _end = value),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _BreakChip(
+                  hours: _break,
+                  onMinus: _break > 0 ? () => setState(() => _break--) : null,
+                  onPlus: () => setState(() => _break++),
+                ),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TimesheetModuleTypography.caption().copyWith(
+                color: TimesheetModuleColors.danger,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          TmPrimaryButton(
+            label: _saving ? 'Saving…' : 'Save',
+            warm: true,
+            onPressed: _saving ? null : _save,
+          ),
+        ],
+      ),
+    );
+  }
+}

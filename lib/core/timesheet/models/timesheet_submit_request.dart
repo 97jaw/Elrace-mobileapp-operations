@@ -87,6 +87,7 @@ class TimesheetSubmitRequest {
     this.leaveTypeId = false,
     this.coords = const [],
     this.faceAudits = const [],
+    this.id,
   });
 
   final String projectId;
@@ -105,6 +106,9 @@ class TimesheetSubmitRequest {
 
   /// Face verification audit for verified captures only; omitted when empty.
   final List<TimesheetSubmitFaceAudit> faceAudits;
+
+  /// Set only when updating an existing line. Omitted on create.
+  final int? id;
 
   /// Builds submit params from a site capture (check-in / check-out).
   factory TimesheetSubmitRequest.fromSiteCapture({
@@ -141,6 +145,7 @@ class TimesheetSubmitRequest {
     final located = coords.where((c) => c.hasLocation);
     final audited = faceAudits.where((a) => employeeIds.contains(a.employeeId));
     return {
+      if (id != null) TimesheetSubmitParams.id: id,
       TimesheetSubmitParams.projectId: _coerceOdooId(projectId),
       TimesheetSubmitParams.taskId: TimesheetDefaults.submitTaskIdParam(taskId),
       TimesheetSubmitParams.name: employeeName,

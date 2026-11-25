@@ -361,6 +361,16 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                                 TimesheetRouteNames.foremanTimesheetRecords,
                               ),
                             ),
+                            const SizedBox(
+                              height: TimesheetModuleLayout.sectionGap,
+                            ),
+                            _HomeActionButton(
+                              label: 'My Timesheets',
+                              icon: PhosphorIcons.listBullets(),
+                              onPressed: () => Navigator.of(context).pushNamed(
+                                TimesheetRouteNames.foremanMyTimesheets,
+                              ),
+                            ),
                             const Spacer(),
                             if (pendingCaptures.isNotEmpty)
                               const SizedBox(height: 72),

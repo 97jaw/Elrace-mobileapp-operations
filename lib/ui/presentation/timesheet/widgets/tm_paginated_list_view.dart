@@ -13,6 +13,7 @@ class TmPaginatedListView extends StatefulWidget {
     this.header,
     this.animateItems = true,
     this.controller,
+    this.physics,
   });
 
   final int itemCount;
@@ -23,6 +24,7 @@ class TmPaginatedListView extends StatefulWidget {
   final Widget? header;
   final bool animateItems;
   final ScrollController? controller;
+  final ScrollPhysics? physics;
 
   @override
   State<TmPaginatedListView> createState() => _TmPaginatedListViewState();
@@ -84,6 +86,7 @@ class _TmPaginatedListViewState extends State<TmPaginatedListView> {
 
     return ListView(
       controller: _scrollController,
+      physics: widget.physics,
       padding: widget.padding,
       children: [
         if (widget.header != null) widget.header!,
