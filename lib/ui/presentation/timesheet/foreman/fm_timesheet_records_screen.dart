@@ -4,6 +4,7 @@ import 'package:el_race/core/theme/timesheet_module_theme.dart';
 import 'package:el_race/core/timesheet/network/timesheet_odoo_employee.dart';
 import 'package:el_race/core/timesheet/network/timesheet_odoo_transport.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_data_providers.dart';
+import 'package:el_race/core/timesheet/services/timesheet_approval_feature.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_hr_scope_provider.dart';
 import 'package:el_race/core/timesheet/routing/timesheet_route_names.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_route_args.dart';
@@ -12,6 +13,7 @@ import 'package:el_race/ui/presentation/timesheet/widgets/tm_pdf_bytes_preview_s
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_employee_picker_sheet.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_share_pdf_sheet.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_documents_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -208,6 +210,12 @@ class _FmTimesheetRecordsScreenState
   Widget build(BuildContext context) {
     final dateFmt = DateFormat('dd MMM yyyy');
 
+    final showDocuments = ref
+            .watch(timesheetApprovalEnabledProvider)
+            .asData
+            ?.value ==
+        true;
+
     return TmScaffold(
       glassTitle: widget.projectName ?? 'Timesheet report',
       padding: EdgeInsets.zero,
@@ -229,11 +237,11 @@ class _FmTimesheetRecordsScreenState
           ),
         ),
       ],
-      body: _buildRecordsBody(dateFmt),
+      body: _buildRecordsBody(dateFmt, showDocuments: showDocuments),
     );
   }
 
-  Widget _buildRecordsBody(DateFormat dateFmt) {
+  Widget _buildRecordsBody(DateFormat dateFmt, {required bool showDocuments}) {
     return _loadingRoster
           ? const TimesheetLoadingState(style: TimesheetLoadingStyle.list)
           : _roster.isEmpty
@@ -317,7 +325,15 @@ class _FmTimesheetRecordsScreenState
                   ),
                 ),
                 Expanded(
-                  child: _buildPdfBody(),
+                  child: Column(
+                    children: [
+                      Expanded(child: _buildPdfBody()),
+                      if (showDocuments)
+                        const Expanded(
+                          child: TmTimesheetDocumentsSection(),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             );
