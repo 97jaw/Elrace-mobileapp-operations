@@ -15,6 +15,7 @@ import 'package:el_race/ui/presentation/timesheet/models/timesheet_capture_sessi
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/face_recognition/tm_timesheet_capture_confirm_sheet.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_site_location_dialog.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/tm_paginated_list_view.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_entry_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +45,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
   final Map<String, TimesheetCaptureSessionEntry> _captured = {};
   final Set<String> _localSubmitted = {};
   bool _submitting = false;
+  int _pageEpoch = 0;
 
   TmForemanSiteLocation? _siteLocation;
   bool _siteLocLoading = false;
@@ -71,7 +73,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     _tabs = TabController(length: _BusTab.values.length, vsync: this);
     _tabs.addListener(() {
       if (_tabs.indexIsChanging || !mounted) return;
-      setState(() {});
+      setState(() => _pageEpoch++);
     });
   }
 
@@ -761,22 +763,42 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     return RefreshIndicator(
       color: TimesheetModuleColors.accent,
       onRefresh: _refresh,
-      child: ListView(
+      child: TmPaginatedListView(
+        key: ValueKey(
+          '${tab.name}|$_query|${_ymd(_from)}|${_ymd(_to)}|$_pageEpoch',
+        ),
+        itemCount: visible.length,
+        pageSize: 20,
         physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          if (visible.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: TimesheetEmptyState(message: _emptyText(tab)),
-            )
-          else
-            for (var i = 0; i < visible.length; i++) ...[
-              if (tab == _BusTab.missing &&
-                  (i == 0 || _rowYmd(visible[i - 1]) != _rowYmd(visible[i])))
-                _DayHeader(label: _dayLabel(visible[i])),
-              _card(visible[i]),
+        header: visible.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: TimesheetEmptyState(message: _emptyText(tab)),
+              )
+            : null,
+        countFooter: (shown, total) => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 24),
+          child: Text(
+            'Showing $shown of $total',
+            textAlign: TextAlign.center,
+            style: TimesheetModuleTypography.caption().copyWith(
+              color: TimesheetModuleColors.warmMuted,
+            ),
+          ),
+        ),
+        itemBuilder: (context, index) {
+          final row = visible[index];
+          final showDate = tab == _BusTab.missing &&
+              (index == 0 || _rowYmd(visible[index - 1]) != _rowYmd(row));
+          if (!showDate) return _card(row);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _DayHeader(label: _dayLabel(row)),
+              _card(row),
             ],
-        ],
+          );
+        },
       ),
     );
   }
