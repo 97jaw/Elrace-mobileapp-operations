@@ -1,27 +1,992 @@
+import 'dart:async';
+
 import 'package:el_race/core/theme/timesheet_module_theme.dart';
+import 'package:el_race/core/timesheet/models/bus_attendance_row.dart';
+import 'package:el_race/core/timesheet/models/timesheet_models.dart';
+import 'package:el_race/core/timesheet/models/timesheet_submit_request.dart';
+import 'package:el_race/core/timesheet/models/timesheet_team_member.dart';
+import 'package:el_race/core/timesheet/providers/timesheet_data_providers.dart';
+import 'package:el_race/core/timesheet/services/timesheet_acting_guard.dart';
+import 'package:el_race/core/timesheet/services/tm_project_location_notify_service.dart';
+import 'package:el_race/core/widgets/timesheet/timesheet_widgets.dart';
+import 'package:el_race/ui/presentation/home_screen/repository/location_reop.dart';
+import 'package:el_race/ui/presentation/timesheet/foreman/fm_capture_actions.dart';
+import 'package:el_race/ui/presentation/timesheet/models/timesheet_capture_session_entry.dart';
+import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/face_recognition/tm_timesheet_capture_confirm_sheet.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/tm_site_location_dialog.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_entry_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:intl/intl.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
-/// Bus attendance for the foreman's team. The list is filled in the next step.
-class FmBusAttendanceScreen extends ConsumerWidget {
+/// Foreman's team for one work date, from the bus, with the existing camera
+/// for anyone the bus did not record.
+class FmBusAttendanceScreen extends ConsumerStatefulWidget {
   const FmBusAttendanceScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
-      backgroundColor: TimesheetModuleColors.warmGradientEnd,
-      appBar: AppBar(
-        backgroundColor: TimesheetModuleColors.warmGradientStart,
-        foregroundColor: TimesheetModuleColors.ink,
-        elevation: 0,
-        title: Text(
-          'Bus Attendance',
-          style: TimesheetModuleTypography.cardTitle().copyWith(
-            color: TimesheetModuleColors.ink,
+  ConsumerState<FmBusAttendanceScreen> createState() =>
+      _FmBusAttendanceScreenState();
+}
+
+class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
+  late DateTime _date;
+  String _query = '';
+  final Set<int> _selected = {};
+  final Map<int, TimesheetCaptureSessionEntry> _captured = {};
+  final Set<int> _localSubmitted = {};
+  bool _notInTeamOpen = false;
+  bool _submitting = false;
+
+  TmForemanSiteLocation? _siteLocation;
+  bool _siteLocLoading = false;
+  String? _siteLocProjectsKey;
+
+  late final FmCaptureActions _captureActions = FmCaptureActions(
+    ref: ref,
+    context: context,
+    readCaptureProject: () => _siteLocation?.matched,
+    resolveSiteLocation: _resolveSiteLocation,
+    openSiteLocationPopup: _openSiteLocationPopup,
+    resolveDefaultArgs: (_) async => null,
+    persistPending: (_, __) async {},
+    readSubmitInFlight: () => false,
+    writeSubmitInFlight: (_) {},
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _date = DateTime(now.year, now.month, now.day);
+  }
+
+  Future<void> _resolveSiteLocation(
+    List<Project> inProgress, {
+    bool force = false,
+  }) async {
+    final key = inProgress.map((p) => p.id).join(',');
+    if (!force &&
+        key == _siteLocProjectsKey &&
+        (_siteLocation != null || _siteLocLoading)) {
+      return;
+    }
+    if (_siteLocLoading && !force) return;
+    setState(() => _siteLocLoading = true);
+    try {
+      final client = ref.read(timesheetApiClientProvider);
+      final result = await TmForemanSiteLocation.resolve(
+        inProgress: inProgress,
+        loadThresholdM: client.fetchProjectSubmitThresholdM,
+        readGps: () => LocationRepo()
+            .getCurrentLocation(timeLimit: const Duration(seconds: 12))
+            .then<Position?>((p) => p)
+            .catchError((_) => null),
+      );
+      if (!mounted) return;
+      setState(() {
+        _siteLocation = result;
+        _siteLocProjectsKey = key;
+        _siteLocLoading = false;
+      });
+    } catch (e, st) {
+      debugPrint('FmBusAttendanceScreen._resolveSiteLocation: $e\n$st');
+      if (mounted) setState(() => _siteLocLoading = false);
+    }
+  }
+
+  void _openSiteLocationPopup() {
+    final loc = _siteLocation ?? const TmForemanSiteLocation();
+    unawaited(TmSiteLocationDialog.show(context, location: loc));
+  }
+
+  void _watchSite(AsyncValue<TimesheetProjectBuckets> bucketsAsync) {
+    ref.listen<AsyncValue<TimesheetProjectBuckets>>(
+      timesheetProjectBucketsProvider,
+      (prev, next) {
+        next.whenData((buckets) {
+          unawaited(_resolveSiteLocation(buckets.inProgress));
+        });
+      },
+    );
+    final initial = bucketsAsync.asData?.value;
+    if (initial == null) return;
+    final key = initial.inProgress.map((p) => p.id).join(',');
+    if (key == _siteLocProjectsKey || _siteLocLoading) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_resolveSiteLocation(initial.inProgress));
+    });
+  }
+
+  Future<void> _refresh() async {
+    ref.invalidate(busAttendanceDayProvider(_date));
+    await ref.read(busAttendanceDayProvider(_date).future);
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: today.subtract(const Duration(days: 4)),
+      lastDate: today,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _date = DateTime(picked.year, picked.month, picked.day);
+      _selected.clear();
+      _captured.clear();
+      _localSubmitted.clear();
+    });
+  }
+
+  bool _submitted(BusAttendanceRow row) {
+    final id = row.employeeId;
+    return row.isSubmitted || (id != null && _localSubmitted.contains(id));
+  }
+
+  bool _ticked(BusAttendanceRow row) {
+    final id = row.employeeId;
+    if (_submitted(row)) return false;
+    if (row.isComplete) return true;
+    return id != null && _captured.containsKey(id);
+  }
+
+  bool _ready(BusAttendanceRow row) {
+    final id = row.employeeId;
+    if (id == null || _submitted(row)) return false;
+    return row.isComplete || _captured.containsKey(id);
+  }
+
+  int _rank(BusAttendanceRow row) {
+    if (_submitted(row)) return 3;
+    if (_ticked(row)) return 0;
+    if (row.status == 'missing_in' || row.status == 'missing_out') return 1;
+    return 2;
+  }
+
+  List<BusAttendanceRow> _visible(List<BusAttendanceRow> labours) {
+    final q = _query.trim().toLowerCase();
+    final matched = q.isEmpty
+        ? labours
+        : labours
+            .where(
+              (row) =>
+                  row.name.toLowerCase().contains(q) ||
+                  row.empId.toLowerCase().contains(q),
+            )
+            .toList(growable: false);
+    final order = [for (var i = 0; i < matched.length; i++) i];
+    order.sort((a, b) {
+      final byRank = _rank(matched[a]).compareTo(_rank(matched[b]));
+      if (byRank != 0) return byRank;
+      return a.compareTo(b);
+    });
+    return [for (final i in order) matched[i]];
+  }
+
+  void _toggle(int employeeId, bool selected) {
+    setState(() {
+      if (selected) {
+        _selected.add(employeeId);
+      } else {
+        _selected.remove(employeeId);
+      }
+    });
+  }
+
+  void _selectAllReady(List<BusAttendanceRow> visible) {
+    final ready = [
+      for (final row in visible)
+        if (_ready(row)) row.employeeId!,
+    ];
+    final allOn = ready.isNotEmpty && ready.every(_selected.contains);
+    setState(() {
+      if (allOn) {
+        _selected.removeAll(ready);
+      } else {
+        _selected.addAll(ready);
+      }
+    });
+  }
+
+  Future<void> _capture(BusAttendanceRow row) async {
+    final id = row.employeeId;
+    if (id == null || _submitted(row) || _captured.containsKey(id)) return;
+    final buckets = await ref.read(timesheetProjectBucketsProvider.future);
+    if (!mounted) return;
+    final entries = await _captureActions.captureForMember(
+      buckets,
+      TimesheetTeamMember(
+        employeeId: id,
+        name: row.name.isEmpty ? row.empId : row.name,
+        fileId: row.empId,
+        imageUrl: row.image,
+      ),
+      {..._captured.keys},
+    );
+    if (!mounted || entries.isEmpty) return;
+    setState(() {
+      for (final entry in entries) {
+        if (entry.employeeId == id) {
+          _captured[id] = entry;
+          _selected.add(id);
+        }
+      }
+    });
+  }
+
+  bool _usesBusTimes(BusAttendanceRow row) =>
+      row.isComplete &&
+      _parseBus(row.busIn) != null &&
+      _parseBus(row.busOut) != null;
+
+  Future<void> _submit() async {
+    if (_submitting || _selected.isEmpty) return;
+    if (TimesheetActingGuard.blockWrite(
+      context,
+      ref,
+      action: 'Submitting attendance',
+    )) {
+      return;
+    }
+
+    final day = ref.read(busAttendanceDayProvider(_date)).asData?.value;
+    if (day == null || day.disabled || day.hasError) return;
+
+    final TimesheetProjectBuckets buckets;
+    try {
+      buckets = await ref.read(timesheetProjectBucketsProvider.future);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No active sites available')),
+      );
+      return;
+    }
+    if (!mounted) return;
+    final projects = buckets.inProgress;
+    if (projects.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No active sites available')),
+      );
+      return;
+    }
+
+    final chosen = [
+      for (final row in day.labours)
+        if (row.employeeId != null && _selected.contains(row.employeeId)) row,
+    ];
+    if (chosen.isEmpty) return;
+
+    final captures = <TimesheetCaptureSessionEntry>[];
+    final locked = <TmConfirmLockedTime>[];
+    for (final row in chosen) {
+      if (_usesBusTimes(row)) {
+        locked.add(
+          TmConfirmLockedTime(
+            name: _labourName(row),
+            start: _parseBus(row.busIn)!,
+            end: _parseBus(row.busOut)!,
+          ),
+        );
+        continue;
+      }
+      final capture = _captured[row.employeeId];
+      if (capture == null) {
+        await _showStopped(_labourName(row), 'No times for this labour');
+        return;
+      }
+      captures.add(capture);
+    }
+
+    final now = DateTime.now();
+    var start = DateTime(now.year, now.month, now.day, now.hour, now.minute)
+        .subtract(const Duration(hours: 9));
+    var end = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    var breakHours = 1;
+    var selectedProject = _siteLocation?.matched ?? projects.first;
+
+    final confirmed = await TmTimesheetCaptureConfirmSheet.show(
+      context,
+      captures: captures,
+      lockedTimes: locked,
+      enableProjectPicker: true,
+      startDateTime: start,
+      endDateTime: end,
+      breakHours: breakHours,
+      onStartChanged: (value) => start = value,
+      onEndChanged: (value) => end = value,
+      onBreakChanged: (value) => breakHours = value,
+      projects: projects,
+      initialProject: selectedProject,
+      onProjectChanged: (project) => selectedProject = project,
+      onRemoveCapture: (entry) {
+        setState(() {
+          _captured.remove(entry.employeeId);
+          _selected.remove(entry.employeeId);
+        });
+      },
+      onReloadProjects: () =>
+          TmProjectLocationNotifyService.reloadInProgressProjects(ref),
+      onNotifyMissingLocation: (project) =>
+          TmProjectLocationNotifyService.notifyStaff(
+        client: ref.read(timesheetApiClientProvider),
+        project: project,
+      ),
+    );
+    if (!confirmed || !mounted) return;
+
+    final remaining = [
+      for (final row in day.labours)
+        if (row.employeeId != null && _selected.contains(row.employeeId)) row,
+    ];
+    if (remaining.isEmpty) return;
+
+    final String taskId;
+    try {
+      final task = await _captureActions.resolveCaptureTask(selectedProject.id);
+      taskId = task.id;
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not resolve task for selected project'),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+
+    setState(() => _submitting = true);
+    final progress = ValueNotifier<String>('Submitting 1/${remaining.length}');
+    final dialogRoute = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => ValueListenableBuilder<String>(
+        valueListenable: progress,
+        builder: (_, text, __) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 16),
+                Expanded(child: Text(text)),
+              ],
+            ),
           ),
         ),
       ),
-      body: const SizedBox.shrink(),
+    );
+    Navigator.of(context, rootNavigator: true).push(dialogRoute);
+
+    String? failName;
+    String? failMessage;
+    var submittedAny = false;
+    try {
+      final client = ref.read(timesheetApiClientProvider);
+      for (var i = 0; i < remaining.length; i++) {
+        if (!mounted) return;
+        final row = remaining[i];
+        final id = row.employeeId!;
+        progress.value = 'Submitting ${i + 1}/${remaining.length}';
+        final capture = _captured[id];
+        final DateTime rowStart;
+        final DateTime rowEnd;
+        if (_usesBusTimes(row)) {
+          rowStart = _parseBus(row.busIn)!;
+          rowEnd = _parseBus(row.busOut)!;
+        } else if (capture != null) {
+          rowStart = start;
+          rowEnd = end;
+        } else {
+          failName = _labourName(row);
+          failMessage = 'No times for this labour';
+          break;
+        }
+        final audit = capture == null
+            ? null
+            : TimesheetSubmitFaceAudit.fromDraft(id, capture.draft);
+        final result = await client.submitTimesheet(
+          TimesheetSubmitRequest(
+            projectId: selectedProject.id,
+            taskId: taskId,
+            employeeIds: [id],
+            employeeName: _labourName(row),
+            date: _date,
+            dateTime: rowStart,
+            dateTimeEnd: rowEnd,
+            breakTimeHours: breakHours,
+            coords: capture == null
+                ? const []
+                : [
+                    TimesheetSubmitCoord(
+                      employeeId: id,
+                      lat: capture.draft.lat,
+                      lon: capture.draft.lon,
+                    ),
+                  ],
+            faceAudits: [
+              if (audit != null) audit,
+            ],
+          ),
+        );
+        if (!result.success) {
+          failName = _labourName(row);
+          final message = (result.message ?? '').trim();
+          failMessage = message.isEmpty ? 'Submission failed' : message;
+          break;
+        }
+        submittedAny = true;
+        if (!mounted) return;
+        setState(() {
+          _localSubmitted.add(id);
+          _selected.remove(id);
+          _captured.remove(id);
+        });
+      }
+    } finally {
+      if (dialogRoute.isActive && mounted) {
+        Navigator.of(context, rootNavigator: true).removeRoute(dialogRoute);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => progress.dispose());
+      if (mounted) setState(() => _submitting = false);
+    }
+
+    if (submittedAny) {
+      ref.invalidate(busAttendanceDayProvider(_date));
+    }
+    if (!mounted || failName == null) return;
+    await _showStopped(failName, failMessage ?? 'Submission failed');
+  }
+
+  Future<void> _showStopped(String name, String message) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(name),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bucketsAsync = ref.watch(timesheetProjectBucketsProvider);
+    _watchSite(bucketsAsync);
+    final dayAsync = ref.watch(busAttendanceDayProvider(_date));
+
+    return TmScaffold(
+      glassTitle: 'Bus Attendance',
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      bottomNavigationBar: _selected.isEmpty
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: _BusSubmitButton(
+                  count: _selected.length,
+                  busy: _submitting,
+                  onPressed: _submit,
+                ),
+              ),
+            ),
+      body: dayAsync.when(
+        loading: () => const TimesheetLoadingState(
+          style: TimesheetLoadingStyle.list,
+        ),
+        error: (_, __) => _scrollFill(
+          onRefresh: _refresh,
+          child: TimesheetErrorState(
+            message: 'Could not load bus attendance',
+            onRetry: _refresh,
+          ),
+        ),
+        data: (day) {
+          if (day.disabled) {
+            return _scrollFill(
+              onRefresh: _refresh,
+              child: const TimesheetEmptyState(
+                message: 'Bus attendance is turned off',
+              ),
+            );
+          }
+          if (day.hasError) {
+            return _scrollFill(
+              onRefresh: _refresh,
+              child: TimesheetErrorState(
+                message: _errorMessage(day),
+                onRetry: _refresh,
+              ),
+            );
+          }
+          if (day.labours.isEmpty) {
+            return _scrollFill(
+              onRefresh: _refresh,
+              child: const TimesheetEmptyState(
+                message: 'No labours in your team',
+              ),
+            );
+          }
+          return _list(day);
+        },
+      ),
+    );
+  }
+
+  Widget _list(BusAttendanceDay day) {
+    final visible = _visible(day.labours);
+    final ready = visible.where(_ready).length;
+    final allReadyOn = ready > 0 &&
+        visible
+            .where(_ready)
+            .every((row) => _selected.contains(row.employeeId));
+    final busOk =
+        day.labours.where((row) => row.isComplete && !_submitted(row)).length;
+    final missing =
+        day.labours.where((row) => !row.isComplete && !_submitted(row)).length;
+    final submitted = day.labours.where(_submitted).length;
+
+    return RefreshIndicator(
+      color: TimesheetModuleColors.accent,
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          _DateChip(
+            label: DateFormat('EEE, d MMM').format(_date),
+            onTap: _pickDate,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Bus ✓ $busOk  ·  Missing $missing  ·  Submitted $submitted',
+            style: TimesheetModuleTypography.caption().copyWith(
+              color: TimesheetModuleColors.warmMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if ((day.sourceFreshAt ?? '').isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Bus data as of ${_freshAt(day.sourceFreshAt!)}',
+              style: TimesheetModuleTypography.caption().copyWith(
+                color: TimesheetModuleColors.warmMuted,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          TmSearchField(
+            hintText: 'Search name or file ID',
+            onDebouncedChanged: (value) => setState(() => _query = value),
+          ),
+          if (ready > 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => _selectAllReady(visible),
+                child: Text(
+                  allReadyOn ? 'Clear selection' : 'Select all ready',
+                  style: TimesheetModuleTypography.caption().copyWith(
+                    color: TimesheetModuleColors.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 12),
+          if (visible.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: TimesheetEmptyState(message: 'No matching labours'),
+            )
+          else
+            for (final row in visible) _card(row),
+          if (day.notInTeam.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _NotInTeamSection(
+              open: _notInTeamOpen,
+              rows: day.notInTeam,
+              date: _date,
+              onToggle: () => setState(() => _notInTeamOpen = !_notInTeamOpen),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _card(BusAttendanceRow row) {
+    final id = row.employeeId;
+    final submitted = _submitted(row);
+    final ready = _ready(row);
+    final showCamera = !submitted && !ready && id != null;
+    return TmTimesheetEntryRow(
+      homeLight: true,
+      dimmed: submitted,
+      showBreak: false,
+      startLabel: _clock(row.busIn),
+      subtitle: row.empId,
+      leading: ready && id != null
+          ? Checkbox(
+              value: _selected.contains(id),
+              activeColor: TimesheetModuleColors.accent,
+              visualDensity: VisualDensity.compact,
+              onChanged: (value) => _toggle(id, value ?? false),
+            )
+          : null,
+      trailing: submitted
+          ? const _SubmittedChip()
+          : ready
+              ? const _LiveTick()
+              : showCamera
+                  ? _BusCameraButton(onTap: () => _capture(row))
+                  : null,
+      row: {
+        'date': _ymd(_date),
+        'date_time_end': row.busOut,
+        'employee': row.name.isEmpty ? row.empId : row.name,
+        'unit_amount': row.hours,
+      },
+    );
+  }
+}
+
+String _ymd(DateTime value) {
+  final y = value.year.toString().padLeft(4, '0');
+  final m = value.month.toString().padLeft(2, '0');
+  final d = value.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
+
+String _labourName(BusAttendanceRow row) =>
+    row.name.isEmpty ? row.empId : row.name;
+
+DateTime? _parseBus(String? raw) {
+  if (raw == null) return null;
+  final parts = raw.trim().split(' ');
+  if (parts.length < 2) return null;
+  final date = parts[0].split('-');
+  final time = parts[1].split(':');
+  if (date.length < 3 || time.length < 2) return null;
+  final year = int.tryParse(date[0]);
+  final month = int.tryParse(date[1]);
+  final day = int.tryParse(date[2]);
+  final hour = int.tryParse(time[0]);
+  final minute = int.tryParse(time[1]);
+  final second = time.length > 2 ? int.tryParse(time[2]) : 0;
+  if (year == null ||
+      month == null ||
+      day == null ||
+      hour == null ||
+      minute == null ||
+      second == null) {
+    return null;
+  }
+  return DateTime(year, month, day, hour, minute, second);
+}
+
+String _clock(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return '—';
+  final parts = raw.trim().split(' ');
+  if (parts.length >= 2 && parts[1].length >= 5) {
+    return parts[1].substring(0, 5);
+  }
+  return raw;
+}
+
+String _freshAt(String raw) {
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) return raw;
+  return DateFormat('HH:mm').format(parsed.toLocal());
+}
+
+String _errorMessage(BusAttendanceDay day) {
+  final message = (day.errorMessage ?? '').trim();
+  if (message.isNotEmpty) return message;
+  return switch (day.errorCode) {
+    'BUS_AUTH' => 'Bus attendance is not available',
+    'BUS_TIMEOUT' => 'Bus attendance timed out',
+    _ => 'Could not load bus attendance',
+  };
+}
+
+Widget _scrollFill({
+  required Future<void> Function() onRefresh,
+  required Widget child,
+}) {
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      return RefreshIndicator(
+        color: TimesheetModuleColors.accent,
+        onRefresh: onRefresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: constraints.maxHeight, child: child),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _DateChip extends StatelessWidget {
+  const _DateChip({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Material(
+        color: TimesheetModuleColors.glassSurface,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: TimesheetModuleColors.glassBorder),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  PhosphorIcons.calendarBlank(),
+                  size: 16,
+                  color: TimesheetModuleColors.accent,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TimesheetModuleTypography.caption().copyWith(
+                    color: TimesheetModuleColors.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BusSubmitButton extends StatelessWidget {
+  const _BusSubmitButton({
+    required this.count,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final int count;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: busy ? null : onPressed,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            gradient: TimesheetModuleColors.warmButtonGradient,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: TimesheetModuleShadows.cardShadow,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.25),
+                  shape: BoxShape.circle,
+                ),
+                child: busy
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        '$count',
+                        style: TimesheetModuleTypography.cardTitle().copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Submit & Confirm ($count)',
+                  style: TimesheetModuleTypography.cardTitle().copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveTick extends StatelessWidget {
+  const _LiveTick();
+
+  @override
+  Widget build(BuildContext context) {
+    const tick = Color(0xFF1E8E3E);
+    return Tooltip(
+      message: 'On the bus',
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: tick.withValues(alpha: 0.15),
+        ),
+        child: const SizedBox(
+          width: 36,
+          height: 36,
+          child: Icon(Icons.check_circle_rounded, size: 28, color: tick),
+        ),
+      ),
+    );
+  }
+}
+
+class _BusCameraButton extends StatelessWidget {
+  const _BusCameraButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Capture attendance',
+      onPressed: onTap,
+      icon: Image.asset(
+        'assets/png/capture_attendance.png',
+        width: 30,
+        height: 30,
+      ),
+    );
+  }
+}
+
+class _SubmittedChip extends StatelessWidget {
+  const _SubmittedChip();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: TimesheetModuleColors.warmMuted.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        'Submitted',
+        style: TimesheetModuleTypography.caption().copyWith(
+          color: TimesheetModuleColors.warmMuted,
+          fontWeight: FontWeight.w700,
+          fontSize: 10,
+        ),
+      ),
+    );
+  }
+}
+
+class _NotInTeamSection extends StatelessWidget {
+  const _NotInTeamSection({
+    required this.open,
+    required this.rows,
+    required this.date,
+    required this.onToggle,
+  });
+
+  final bool open;
+  final List<BusAttendanceRow> rows;
+  final DateTime date;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: onToggle,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Not in your team (${rows.length})',
+                    style: TimesheetModuleTypography.caption().copyWith(
+                      color: TimesheetModuleColors.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Icon(
+                  open ? PhosphorIcons.caretUp() : PhosphorIcons.caretDown(),
+                  size: 16,
+                  color: TimesheetModuleColors.warmMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (open)
+          for (final row in rows)
+            TmTimesheetEntryRow(
+              homeLight: true,
+              showBreak: false,
+              startLabel: _clock(row.busIn),
+              subtitle: row.empId,
+              row: {
+                'date': _ymd(date),
+                'date_time_end': row.busOut,
+                'employee': row.name.isEmpty ? row.empId : row.name,
+                'unit_amount': row.hours,
+              },
+            ),
+      ],
     );
   }
 }

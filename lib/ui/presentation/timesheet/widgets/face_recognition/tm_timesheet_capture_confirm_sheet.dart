@@ -11,6 +11,19 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 export 'package:el_race/ui/presentation/timesheet/widgets/tm_missing_location_notify_row.dart'
     show TmNotifyMissingLocation;
 
+/// A labour whose start and end are already fixed (bus In/Out).
+class TmConfirmLockedTime {
+  const TmConfirmLockedTime({
+    required this.name,
+    required this.start,
+    required this.end,
+  });
+
+  final String name;
+  final DateTime start;
+  final DateTime end;
+}
+
 /// Slide-up confirm sheet before submitting captured timesheets.
 abstract final class TmTimesheetCaptureConfirmSheet {
   static Future<bool> show(
@@ -28,6 +41,8 @@ abstract final class TmTimesheetCaptureConfirmSheet {
     ValueChanged<TimesheetCaptureSessionEntry>? onRemoveCapture,
     Future<List<Project>> Function()? onReloadProjects,
     TmNotifyMissingLocation? onNotifyMissingLocation,
+    List<TmConfirmLockedTime> lockedTimes = const [],
+    bool enableProjectPicker = false,
   }) {
     return showModalBottomSheet<bool>(
       context: context,
@@ -47,6 +62,8 @@ abstract final class TmTimesheetCaptureConfirmSheet {
         onRemoveCapture: onRemoveCapture,
         onReloadProjects: onReloadProjects,
         onNotifyMissingLocation: onNotifyMissingLocation,
+        lockedTimes: lockedTimes,
+        enableProjectPicker: enableProjectPicker,
       ),
     ).then((v) => v ?? false);
   }
@@ -67,6 +84,8 @@ class _TmTimesheetCaptureConfirmSheetBody extends StatefulWidget {
     this.onRemoveCapture,
     this.onReloadProjects,
     this.onNotifyMissingLocation,
+    this.lockedTimes = const [],
+    this.enableProjectPicker = false,
   });
 
   final Future<List<Project>> Function()? onReloadProjects;
@@ -82,6 +101,8 @@ class _TmTimesheetCaptureConfirmSheetBody extends StatefulWidget {
   final Project? initialProject;
   final ValueChanged<Project>? onProjectChanged;
   final ValueChanged<TimesheetCaptureSessionEntry>? onRemoveCapture;
+  final List<TmConfirmLockedTime> lockedTimes;
+  final bool enableProjectPicker;
 
   @override
   State<_TmTimesheetCaptureConfirmSheetBody> createState() =>
@@ -94,6 +115,7 @@ class _TmTimesheetCaptureConfirmSheetBodyState
   late DateTime _end = widget.endDateTime;
   late int _break = widget.breakHours;
   late List<Project> _projects = widget.projects;
+
   /// Locked to the camera-session project (read-only in the UI).
   late Project? _project = widget.initialProject;
   late final List<TimesheetCaptureSessionEntry> _captures =
@@ -121,11 +143,47 @@ class _TmTimesheetCaptureConfirmSheetBodyState
     return fresh;
   }
 
+  Future<void> _pickProject() async {
+    if (!widget.enableProjectPicker || _projects.isEmpty) return;
+    final picked = await showModalBottomSheet<Project>(
+      context: context,
+      backgroundColor: TimesheetModuleColors.warmGradientEnd,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final project in _projects)
+              ListTile(
+                title: Text(
+                  project.name,
+                  style: TimesheetModuleTypography.body().copyWith(
+                    color: TimesheetModuleColors.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                trailing: project.id == _project?.id
+                    ? Icon(
+                        PhosphorIcons.check(),
+                        color: TimesheetModuleColors.accent,
+                      )
+                    : null,
+                onTap: () => Navigator.of(ctx).pop(project),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _project = picked);
+    widget.onProjectChanged?.call(picked);
+  }
+
   void _removeCapture(TimesheetCaptureSessionEntry entry) {
     setState(() => _captures.remove(entry));
     widget.onRemoveCapture?.call(entry);
-    // Removing the last captured employee clears the whole submission.
-    if (_captures.isEmpty) {
+    // Removing the last captured employee clears the whole submission,
+    // unless bus rows with fixed times are still in the sheet.
+    if (_captures.isEmpty && widget.lockedTimes.isEmpty) {
       Navigator.of(context).pop(false);
     }
   }
@@ -184,6 +242,7 @@ class _TmTimesheetCaptureConfirmSheetBodyState
                         ? null
                         : _reloadProjects,
                     onNotify: widget.onNotifyMissingLocation,
+                    onPick: widget.enableProjectPicker ? _pickProject : null,
                   ),
                 ),
               ],
@@ -191,36 +250,41 @@ class _TmTimesheetCaptureConfirmSheetBodyState
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: _DateTimeChip(
-                        label: 'Start',
-                        value: _start,
-                        onTap: () => _pickDateTime(
-                          context,
-                          _start,
-                          (v) => setState(() {
-                            _start = v;
-                            widget.onStartChanged(v);
-                          }),
+                    if (_captures.isNotEmpty) ...[
+                      Expanded(
+                        child: _DateTimeChip(
+                          label: widget.lockedTimes.isEmpty
+                              ? 'Start'
+                              : 'Camera start',
+                          value: _start,
+                          onTap: () => _pickDateTime(
+                            context,
+                            _start,
+                            (v) => setState(() {
+                              _start = v;
+                              widget.onStartChanged(v);
+                            }),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _DateTimeChip(
-                        label: 'End',
-                        value: _end,
-                        onTap: () => _pickDateTime(
-                          context,
-                          _end,
-                          (v) => setState(() {
-                            _end = v;
-                            widget.onEndChanged(v);
-                          }),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _DateTimeChip(
+                          label:
+                              widget.lockedTimes.isEmpty ? 'End' : 'Camera end',
+                          value: _end,
+                          onTap: () => _pickDateTime(
+                            context,
+                            _end,
+                            (v) => setState(() {
+                              _end = v;
+                              widget.onEndChanged(v);
+                            }),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: _BreakChip(
                         hours: _break,
@@ -239,13 +303,32 @@ class _TmTimesheetCaptureConfirmSheetBodyState
                   ],
                 ),
               ),
+              if (widget.lockedTimes.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _captures.isEmpty
+                          ? 'Bus times stay as recorded.'
+                          : 'Start and end apply to camera captures. Bus times stay as recorded.',
+                      style: TimesheetModuleTypography.caption().copyWith(
+                        color: TimesheetModuleColors.warmMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '${_captures.length} captured employee${_captures.length == 1 ? '' : 's'}',
+                    widget.lockedTimes.isEmpty
+                        ? '${_captures.length} captured employee${_captures.length == 1 ? '' : 's'}'
+                        : '${_captures.length + widget.lockedTimes.length} selected',
                     style: TimesheetModuleTypography.caption().copyWith(
                       color: TimesheetModuleColors.warmMuted,
                       fontWeight: FontWeight.w700,
@@ -257,10 +340,13 @@ class _TmTimesheetCaptureConfirmSheetBodyState
                 child: ListView.separated(
                   controller: scrollController,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  itemCount: _captures.length,
+                  itemCount: widget.lockedTimes.length + _captures.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
-                    final entry = _captures[index];
+                    if (index < widget.lockedTimes.length) {
+                      return _LockedTimeRow(item: widget.lockedTimes[index]);
+                    }
+                    final entry = _captures[index - widget.lockedTimes.length];
                     return _CaptureRow(
                       entry: entry,
                       onRemove: () => _removeCapture(entry),
@@ -279,20 +365,21 @@ class _TmTimesheetCaptureConfirmSheetBodyState
                   label: 'Confirm & submit',
                   warm: true,
                   icon: PhosphorIcons.paperPlaneTilt(),
-                  onPressed: _captures.isEmpty ||
-                          (_needsProject &&
-                              (_project == null ||
-                                  !_project!.hasSiteCoordinates))
-                      ? null
-                      : () {
-                          // Hosts fall back to their own default project, so
-                          // always hand back the located pick explicitly.
-                          final picked = _project;
-                          if (picked != null) {
-                            widget.onProjectChanged?.call(picked);
-                          }
-                          Navigator.of(context).pop(true);
-                        },
+                  onPressed:
+                      (_captures.isEmpty && widget.lockedTimes.isEmpty) ||
+                              (_needsProject &&
+                                  (_project == null ||
+                                      !_project!.hasSiteCoordinates))
+                          ? null
+                          : () {
+                              // Hosts fall back to their own default project, so
+                              // always hand back the located pick explicitly.
+                              final picked = _project;
+                              if (picked != null) {
+                                widget.onProjectChanged?.call(picked);
+                              }
+                              Navigator.of(context).pop(true);
+                            },
                 ),
               ),
             ],
@@ -329,11 +416,13 @@ class _ProjectReadonlyField extends StatelessWidget {
     required this.project,
     this.onReload,
     this.onNotify,
+    this.onPick,
   });
 
   final Project? project;
   final Future<List<Project>> Function()? onReload;
   final TmNotifyMissingLocation? onNotify;
+  final VoidCallback? onPick;
 
   @override
   Widget build(BuildContext context) {
@@ -342,83 +431,89 @@ class _ProjectReadonlyField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: TimesheetModuleColors.warmMuted.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: located
-                  ? TimesheetModuleColors.glassBorder
-                  : TmMissingLocationNotifyRow.danger.withValues(alpha: 0.35),
+        InkWell(
+          onTap: onPick,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: TimesheetModuleColors.warmMuted.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: located
+                    ? TimesheetModuleColors.glassBorder
+                    : TmMissingLocationNotifyRow.danger.withValues(alpha: 0.35),
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                PhosphorIcons.buildings(),
-                size: 18,
-                color: TimesheetModuleColors.warmMuted,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Project',
-                      style: TimesheetModuleTypography.caption().copyWith(
-                        color: TimesheetModuleColors.warmMuted,
-                        fontSize: 11,
+            child: Row(
+              children: [
+                Icon(
+                  PhosphorIcons.buildings(),
+                  size: 18,
+                  color: TimesheetModuleColors.warmMuted,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Project',
+                        style: TimesheetModuleTypography.caption().copyWith(
+                          color: TimesheetModuleColors.warmMuted,
+                          fontSize: 11,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      current?.name ?? 'No project',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TimesheetModuleTypography.caption().copyWith(
-                        color: TimesheetModuleColors.ink,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
+                      const SizedBox(height: 2),
+                      Text(
+                        current?.name ?? 'No project',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TimesheetModuleTypography.caption().copyWith(
+                          color: TimesheetModuleColors.ink,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+                if (located)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Icon(
+                      PhosphorIcons.mapPin(PhosphorIconsStyle.fill),
+                      size: 18,
+                      color: const Color(0xFF2E9E5B),
                     ),
-                  ],
-                ),
-              ),
-              if (located)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Icon(
-                    PhosphorIcons.mapPin(PhosphorIconsStyle.fill),
-                    size: 18,
-                    color: const Color(0xFF2E9E5B),
                   ),
+                Icon(
+                  onPick == null
+                      ? PhosphorIcons.lockSimple(PhosphorIconsStyle.fill)
+                      : PhosphorIcons.caretDown(),
+                  size: 16,
+                  color: TimesheetModuleColors.warmMuted,
                 ),
-              Icon(
-                PhosphorIcons.lockSimple(PhosphorIconsStyle.fill),
-                size: 16,
-                color: TimesheetModuleColors.warmMuted,
-              ),
-              if (onReload != null) ...[
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: 'Reload projects',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
+                if (onReload != null) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Reload projects',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    onPressed: () => onReload!(),
+                    icon: Icon(
+                      PhosphorIcons.arrowClockwise(),
+                      size: 18,
+                      color: TimesheetModuleColors.warmMuted,
+                    ),
                   ),
-                  onPressed: () => onReload!(),
-                  icon: Icon(
-                    PhosphorIcons.arrowClockwise(),
-                    size: 18,
-                    color: TimesheetModuleColors.warmMuted,
-                  ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         if (current != null && !located) ...[
@@ -430,6 +525,57 @@ class _ProjectReadonlyField extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _LockedTimeRow extends StatelessWidget {
+  const _LockedTimeRow({required this.item});
+
+  final TmConfirmLockedTime item;
+
+  @override
+  Widget build(BuildContext context) {
+    final fmt = DateFormat('d MMM · HH:mm');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: TimesheetModuleColors.glassSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: TimesheetModuleColors.glassBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TimesheetModuleTypography.body().copyWith(
+                    color: TimesheetModuleColors.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${fmt.format(item.start)} – ${fmt.format(item.end)}',
+                  style: TimesheetModuleTypography.caption().copyWith(
+                    color: TimesheetModuleColors.warmMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            PhosphorIcons.lockSimple(PhosphorIconsStyle.fill),
+            size: 16,
+            color: TimesheetModuleColors.warmMuted,
+          ),
+        ],
+      ),
     );
   }
 }
