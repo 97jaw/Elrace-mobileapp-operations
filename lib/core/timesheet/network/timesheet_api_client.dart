@@ -820,6 +820,41 @@ class TimesheetApiClient {
     }
   }
 
+  /// Team timesheets on any project. One page of [limit] rows from [offset].
+  Future<TimesheetSubmittedPage> fetchMySubmittedTimesheets({
+    required DateTime from,
+    required DateTime to,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    if (!_useLiveOdoo) {
+      return const TimesheetSubmittedPage(rows: [], total: 0);
+    }
+    final body = await _transport.postJsonRpc(
+      TimesheetOdooApiCatalog.mySubmittedTimesheets,
+      params: _scoped(<String, dynamic>{
+        'date_from': _formatDate(from),
+        'date_to': _formatDate(to),
+        'offset': offset,
+        'limit': limit,
+      }),
+    );
+    final result = _transport.parseResult(
+      body,
+      debugLabel: 'timesheet/my_submitted',
+    );
+    if (result is Map && result['status']?.toString() == 'error') {
+      final message = result['message']?.toString().trim() ?? '';
+      throw TimesheetOdooException(
+        message.isEmpty ? 'Could not load timesheets' : message,
+      );
+    }
+    final rows = _transport.parseMapList(result, key: 'timesheets');
+    final totalRaw = result is Map ? result['total'] : null;
+    final total = totalRaw is num ? totalRaw.toInt() : rows.length;
+    return TimesheetSubmittedPage(rows: rows, total: total);
+  }
+
   /// Live `hr.employee` x_labor_ids / x_foreman_ids (+ member cards).
   Future<TimesheetHrEmployeeScope> fetchMyHrScope() async {
     if (!_useLiveOdoo) {
@@ -1508,4 +1543,12 @@ class TimesheetApiClient {
       }),
     ];
   }
+}
+
+/// One page from `POST /api/v2/timesheet/my_submitted`.
+class TimesheetSubmittedPage {
+  const TimesheetSubmittedPage({required this.rows, required this.total});
+
+  final List<Map<String, dynamic>> rows;
+  final int total;
 }

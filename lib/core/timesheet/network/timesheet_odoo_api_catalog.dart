@@ -55,6 +55,10 @@ abstract final class TimesheetOdooApiCatalog {
   /// Foreman bus punches for one Dubai work date. Flag off → `{status: disabled}`.
   static const String busAttendance = '/v2/timesheet/bus_attendance';
 
+  /// Foreman's team timesheets on any project. Not in [legacyFallback]:
+  /// there is no v1 route to fall back to.
+  static const String mySubmittedTimesheets = '/v2/timesheet/my_submitted';
+
   /// Timesheet rows for a project in a date range (Recent / Show all).
   /// Queries analytic lines by ``project_id`` — does not depend on tasks/list.
   static const String projectTimesheetsList = '/v2/project/timesheets/list';
