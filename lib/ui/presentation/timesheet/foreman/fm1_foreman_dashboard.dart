@@ -7,6 +7,7 @@ import 'package:el_race/core/timesheet/models/timesheet_models.dart';
 import 'package:el_race/core/timesheet/models/timesheet_team_member.dart';
 import 'package:el_race/core/timesheet/providers/labor_transfer_providers.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_data_providers.dart';
+import 'package:el_race/core/timesheet/services/timesheet_approval_feature.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_shadow_pilot_provider.dart'
     show TimesheetShadowPilotFlag;
 import 'package:el_race/core/timesheet/services/tm_project_location_notify_service.dart';
@@ -19,11 +20,11 @@ import 'package:el_race/core/widgets/timesheet/timesheet_widgets.dart';
 import 'package:el_race/ui/presentation/timesheet/foreman/fm_capture_actions.dart';
 import 'package:el_race/ui/presentation/timesheet/foreman/fm_timesheet_capture_submit_screen.dart';
 import 'package:el_race/ui/presentation/timesheet/models/timesheet_capture_session_entry.dart';
-import 'package:el_race/ui/presentation/timesheet/site_reports/tm_site_reports_list_screen.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_chat_launcher.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_route_args.dart';
 import 'package:el_race/ui/presentation/home_screen/repository/location_reop.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_documents_list_screen.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_active_sites_sheet.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_foreman_site_location_card.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_site_location_dialog.dart';
@@ -172,6 +173,9 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
       orElse: () => const <TimesheetTeamMember>[],
     );
 
+    final pdfEnabled =
+        ref.watch(timesheetApprovalEnabledProvider).asData?.value == true;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: _FmHomeTheme.canvas,
@@ -187,18 +191,19 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
           fabIcon: PhosphorIcons.chatCircleText(),
           items: [
             TmBottomNavItem(label: 'Home', icon: PhosphorIcons.house()),
-            TmBottomNavItem(
-              label: 'Report',
-              icon: PhosphorIcons.clipboardText(),
-              color: _FmHomeTheme.orange,
-            ),
+            if (pdfEnabled)
+              TmBottomNavItem(
+                label: 'PDF',
+                icon: PhosphorIcons.filePdf(),
+                color: _FmHomeTheme.orange,
+              ),
           ],
           currentIndex: 0,
           onItemTap: (index) {
             if (index == 1) {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const TmSiteReportsListScreen(),
+                  builder: (_) => const TmTimesheetDocumentsListScreen(),
                 ),
               );
             }

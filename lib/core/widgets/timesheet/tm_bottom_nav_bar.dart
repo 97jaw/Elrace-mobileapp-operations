@@ -28,8 +28,8 @@ class TmBottomNavBar extends StatelessWidget {
     this.homeLight = false,
     this.fabIcon,
   }) : assert(
-          items.length == 2 || items.length == 4,
-          'Use 2 items (Home/Tasks + center action) or 4 for detail screens.',
+          items.length == 1 || items.length == 2 || items.length == 4,
+          'Use 1 item (Home only), 2 (Home + action), or 4 for detail screens.',
         );
 
   final List<TmBottomNavItem> items;
@@ -42,7 +42,7 @@ class TmBottomNavBar extends StatelessWidget {
   final bool homeLight;
   final IconData? fabIcon;
 
-  bool get _compact => items.length == 2;
+  bool get _compact => items.length <= 2;
 
   static const Color _homeBar = Color(0xFFF3ECDD);
   static const Color _homeDivider = Color(0xFFE0D6C4);
@@ -161,7 +161,11 @@ class TmBottomNavBar extends StatelessWidget {
       children: [
         Expanded(child: _NavItem(index: 0, bar: this)),
         const SizedBox(width: TimesheetModuleLayout.bottomNavFabSize),
-        Expanded(child: _NavItem(index: 1, bar: this)),
+        Expanded(
+          child: items.length > 1
+              ? _NavItem(index: 1, bar: this)
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }
@@ -196,9 +200,8 @@ class _NavItem extends StatelessWidget {
     if (item.color != null) {
       color = item.color!;
     } else if (bar.homeLight) {
-      color = active
-          ? TmBottomNavBar._homeActive
-          : TmBottomNavBar._homeInactive;
+      color =
+          active ? TmBottomNavBar._homeActive : TmBottomNavBar._homeInactive;
     } else if (bar.dark) {
       color = active
           ? TimesheetModuleColors.surface

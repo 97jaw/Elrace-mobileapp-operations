@@ -4,7 +4,6 @@ import 'package:el_race/core/theme/timesheet_module_theme.dart';
 import 'package:el_race/core/timesheet/network/timesheet_odoo_employee.dart';
 import 'package:el_race/core/timesheet/network/timesheet_odoo_transport.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_data_providers.dart';
-import 'package:el_race/core/timesheet/services/timesheet_approval_feature.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_hr_scope_provider.dart';
 import 'package:el_race/core/timesheet/routing/timesheet_route_names.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_route_args.dart';
@@ -13,7 +12,6 @@ import 'package:el_race/ui/presentation/timesheet/widgets/tm_pdf_bytes_preview_s
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_employee_picker_sheet.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_share_pdf_sheet.dart';
-import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_documents_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -210,12 +208,6 @@ class _FmTimesheetRecordsScreenState
   Widget build(BuildContext context) {
     final dateFmt = DateFormat('dd MMM yyyy');
 
-    final showDocuments = ref
-            .watch(timesheetApprovalEnabledProvider)
-            .asData
-            ?.value ==
-        true;
-
     return TmScaffold(
       glassTitle: widget.projectName ?? 'Timesheet report',
       padding: EdgeInsets.zero,
@@ -237,106 +229,97 @@ class _FmTimesheetRecordsScreenState
           ),
         ),
       ],
-      body: _buildRecordsBody(dateFmt, showDocuments: showDocuments),
+      body: _buildRecordsBody(dateFmt),
     );
   }
 
-  Widget _buildRecordsBody(DateFormat dateFmt, {required bool showDocuments}) {
+  Widget _buildRecordsBody(DateFormat dateFmt) {
     return _loadingRoster
-          ? const TimesheetLoadingState(style: TimesheetLoadingStyle.list)
-          : _roster.isEmpty
-              ? TimesheetErrorState(
-                  message: _error ??
-                      'No labors returned from /timesheet/labor_list or '
-                      '/employee/list. Deploy backend endpoint and retry.',
-                  warm: true,
-                  onRetry: _retryLoadRoster,
-                )
-              : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  color: TimesheetModuleColors.glassSurface,
-                  padding: const EdgeInsets.fromLTRB(
-                    TimesheetModuleLayout.screenPaddingH,
-                    TimesheetModuleLayout.cardSpacing,
-                    TimesheetModuleLayout.screenPaddingH,
-                    TimesheetModuleLayout.cardSpacing,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '${dateFmt.format(_from)} – ${dateFmt.format(_to)}',
-                        style: TimesheetModuleTypography.cardTitle().copyWith(
-                          color: TimesheetModuleColors.ink,
-                        ),
-                      ),
-                      Text(
-                        _selected.isEmpty
-                            ? 'No employees selected (max 30)'
-                            : '${_selected.length} of 30 selected',
-                        style: TimesheetModuleTypography.caption().copyWith(
-                          color: TimesheetModuleColors.warmMuted,
-                        ),
-                      ),
-                      const SizedBox(height: TimesheetModuleLayout.cardSpacing),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TmSecondaryButton(
-                              label: 'Date range',
-                              icon: PhosphorIcons.calendar(),
-                              warm: true,
-                              onPressed: _generating ? null : _pickRange,
-                            ),
+        ? const TimesheetLoadingState(style: TimesheetLoadingStyle.list)
+        : _roster.isEmpty
+            ? TimesheetErrorState(
+                message: _error ??
+                    'No labors returned from /timesheet/labor_list or '
+                        '/employee/list. Deploy backend endpoint and retry.',
+                warm: true,
+                onRetry: _retryLoadRoster,
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    color: TimesheetModuleColors.glassSurface,
+                    padding: const EdgeInsets.fromLTRB(
+                      TimesheetModuleLayout.screenPaddingH,
+                      TimesheetModuleLayout.cardSpacing,
+                      TimesheetModuleLayout.screenPaddingH,
+                      TimesheetModuleLayout.cardSpacing,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${dateFmt.format(_from)} – ${dateFmt.format(_to)}',
+                          style: TimesheetModuleTypography.cardTitle().copyWith(
+                            color: TimesheetModuleColors.ink,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TmSecondaryButton(
-                              label: 'Download',
-                              icon: PhosphorIcons.downloadSimple(),
-                              warm: true,
-                              onPressed: _pdfBytes == null || _generating
-                                  ? null
-                                  : _downloadPdf,
+                        ),
+                        Text(
+                          _selected.isEmpty
+                              ? 'No employees selected (max 30)'
+                              : '${_selected.length} of 30 selected',
+                          style: TimesheetModuleTypography.caption().copyWith(
+                            color: TimesheetModuleColors.warmMuted,
+                          ),
+                        ),
+                        const SizedBox(
+                            height: TimesheetModuleLayout.cardSpacing),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TmSecondaryButton(
+                                label: 'Date range',
+                                icon: PhosphorIcons.calendar(),
+                                warm: true,
+                                onPressed: _generating ? null : _pickRange,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TmSecondaryButton(
+                                label: 'Download',
+                                icon: PhosphorIcons.downloadSimple(),
+                                warm: true,
+                                onPressed: _pdfBytes == null || _generating
+                                    ? null
+                                    : _downloadPdf,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (widget.projectId != null) ...[
+                          const SizedBox(
+                            height: TimesheetModuleLayout.cardSpacing,
+                          ),
+                          TmTaskRow(
+                            title: 'Site reports',
+                            subtitle: 'Open site reports for this project',
+                            icon: PhosphorIcons.clipboardText(),
+                            onTap: () => Navigator.of(context).pushNamed(
+                              TimesheetRouteNames.projectDetail,
+                              arguments: TimesheetProjectArgs(
+                                projectId: widget.projectId!,
+                                projectName: widget.projectName,
+                              ),
                             ),
                           ),
                         ],
-                      ),
-                      if (widget.projectId != null) ...[
-                        const SizedBox(
-                          height: TimesheetModuleLayout.cardSpacing,
-                        ),
-                        TmTaskRow(
-                          title: 'Site reports',
-                          subtitle: 'Open site reports for this project',
-                          icon: PhosphorIcons.clipboardText(),
-                          onTap: () => Navigator.of(context).pushNamed(
-                            TimesheetRouteNames.projectDetail,
-                            arguments: TimesheetProjectArgs(
-                              projectId: widget.projectId!,
-                              projectName: widget.projectName,
-                            ),
-                          ),
-                        ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Expanded(child: _buildPdfBody()),
-                      if (showDocuments)
-                        const Expanded(
-                          child: TmTimesheetDocumentsSection(),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            );
+                  Expanded(child: _buildPdfBody()),
+                ],
+              );
   }
 
   Widget _buildPdfBody() {
@@ -353,8 +336,7 @@ class _FmTimesheetRecordsScreenState
     final bytes = _pdfBytes;
     if (bytes == null) {
       return TimesheetErrorState(
-        message:
-            'Select up to 30 employees (toolbar icon), then tap Print',
+        message: 'Select up to 30 employees (toolbar icon), then tap Print',
         warm: true,
         onRetry: _pickEmployees,
       );
