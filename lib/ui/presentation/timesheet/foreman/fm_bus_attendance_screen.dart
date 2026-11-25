@@ -43,7 +43,6 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
   final Set<String> _selected = {};
   final Map<String, TimesheetCaptureSessionEntry> _captured = {};
   final Set<String> _localSubmitted = {};
-  bool _notInTeamOpen = false;
   bool _submitting = false;
 
   TmForemanSiteLocation? _siteLocation;
@@ -220,7 +219,10 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   bool _ready(BusAttendanceRow row) {
     final key = _key(row);
-    if (key == null || _submitted(row) || !_withinSubmitWindow(row)) {
+    if (row.unknown ||
+        key == null ||
+        _submitted(row) ||
+        !_withinSubmitWindow(row)) {
       return false;
     }
     return row.isComplete || _captured.containsKey(key);
@@ -375,7 +377,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     }
 
     final chosen = [
-      for (final row in day.labours)
+      for (final row in _people(day))
         if (_key(row) != null && _selected.contains(_key(row))) row,
     ];
     if (chosen.isEmpty) return;
@@ -447,7 +449,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     if (!confirmed || !mounted) return;
 
     final remaining = [
-      for (final row in day.labours)
+      for (final row in _people(day))
         if (_key(row) != null && _selected.contains(_key(row))) row,
     ];
     if (remaining.isEmpty) return;
@@ -690,8 +692,13 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     );
   }
 
+  List<BusAttendanceRow> _people(BusAttendanceDay? day) {
+    if (day == null) return const [];
+    return [...day.labours, ...day.notInTeam];
+  }
+
   Widget _tabBar(BusAttendanceDay? day) {
-    final labours = day?.labours ?? const <BusAttendanceRow>[];
+    final labours = _people(day);
     final bus = labours.where((row) => _onTab(row, _BusTab.bus)).length;
     final missing = labours.where((row) => _onTab(row, _BusTab.missing)).length;
     final submitted =
@@ -722,7 +729,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     if (day == null || _activeTab == _BusTab.submitted) {
       return const SizedBox(height: 8);
     }
-    final visible = _visible(day.labours, _activeTab);
+    final visible = _visible(_people(day), _activeTab);
     if (!visible.any(_ready)) return const SizedBox(height: 8);
     return Align(
       alignment: Alignment.centerRight,
@@ -749,7 +756,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
   }
 
   Widget _list(BusAttendanceDay day, _BusTab tab) {
-    final visible = _visible(day.labours, tab);
+    final visible = _visible(_people(day), tab);
 
     return RefreshIndicator(
       color: TimesheetModuleColors.accent,
@@ -769,14 +776,6 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
                 _DayHeader(label: _dayLabel(visible[i])),
               _card(visible[i]),
             ],
-          if (tab == _BusTab.bus && day.notInTeam.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            _NotInTeamSection(
-              open: _notInTeamOpen,
-              rows: day.notInTeam,
-              onToggle: () => setState(() => _notInTeamOpen = !_notInTeamOpen),
-            ),
-          ],
         ],
       ),
     );
@@ -787,11 +786,26 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     final submitted = _submitted(row);
     final ready = _ready(row);
     final showCamera = key != null &&
+        !row.unknown &&
         !submitted &&
         _withinSubmitWindow(row) &&
         !row.isComplete &&
         row.status != 'missing_out' &&
         !_captured.containsKey(key);
+    final action = submitted
+        ? const _SubmittedChip()
+        : ready
+            ? const _LiveTick()
+            : row.status == 'missing_out'
+                ? const _WaitingOutChip()
+                : showCamera
+                    ? _BusCameraButton(onTap: () => _capture(row))
+                    : null;
+    final membership = row.unknown
+        ? const _MembershipChip(label: 'Not in Odoo')
+        : row.inTeam
+            ? null
+            : const _MembershipChip(label: 'Not in team');
     return TmTimesheetEntryRow(
       homeLight: true,
       dimmed: submitted,
@@ -806,19 +820,22 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
               onChanged: (value) => _toggle(key, value ?? false),
             )
           : null,
-      trailing: submitted
-          ? const _SubmittedChip()
-          : ready
-              ? const _LiveTick()
-              : row.status == 'missing_out'
-                  ? const _WaitingOutChip()
-                  : showCamera
-                      ? _BusCameraButton(onTap: () => _capture(row))
-                      : null,
+      trailing: membership == null && action == null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (membership != null) membership,
+                if (membership != null && action != null)
+                  const SizedBox(height: 4),
+                if (action != null) action,
+              ],
+            ),
       row: {
         'date': _rowYmd(row),
         'date_time_end': row.busOut,
-        'employee': row.name.isEmpty ? row.empId : row.name,
+        'employee': _displayName(row),
         'unit_amount': row.hours,
       },
     );
@@ -832,8 +849,12 @@ String _ymd(DateTime value) {
   return '$y-$m-$d';
 }
 
-String _labourName(BusAttendanceRow row) =>
-    row.name.isEmpty ? row.empId : row.name;
+String _displayName(BusAttendanceRow row) {
+  final name = row.name.trim();
+  return name.isEmpty ? 'Unknown' : name;
+}
+
+String _labourName(BusAttendanceRow row) => _displayName(row);
 
 DateTime? _parseBus(String? raw) {
   if (raw == null) return null;
@@ -1189,64 +1210,27 @@ class _SubmittedChip extends StatelessWidget {
   }
 }
 
-class _NotInTeamSection extends StatelessWidget {
-  const _NotInTeamSection({
-    required this.open,
-    required this.rows,
-    required this.onToggle,
-  });
+class _MembershipChip extends StatelessWidget {
+  const _MembershipChip({required this.label});
 
-  final bool open;
-  final List<BusAttendanceRow> rows;
-  final VoidCallback onToggle;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        InkWell(
-          onTap: onToggle,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Not in your team (${rows.length})',
-                    style: TimesheetModuleTypography.caption().copyWith(
-                      color: TimesheetModuleColors.ink,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Icon(
-                  open ? PhosphorIcons.caretUp() : PhosphorIcons.caretDown(),
-                  size: 16,
-                  color: TimesheetModuleColors.warmMuted,
-                ),
-              ],
-            ),
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: TimesheetModuleColors.accentTint,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TimesheetModuleTypography.caption().copyWith(
+          color: TimesheetModuleColors.ink,
+          fontWeight: FontWeight.w700,
+          fontSize: 10,
         ),
-        if (open)
-          for (final row in rows)
-            TmTimesheetEntryRow(
-              homeLight: true,
-              showBreak: false,
-              startLabel: _clock(row.busIn),
-              subtitle: row.empId,
-              row: {
-                'date': (row.date ?? '').length >= 10
-                    ? row.date!.substring(0, 10)
-                    : '',
-                'date_time_end': row.busOut,
-                'employee': row.name.isEmpty ? row.empId : row.name,
-                'unit_amount': row.hours,
-              },
-            ),
-      ],
+      ),
     );
   }
 }

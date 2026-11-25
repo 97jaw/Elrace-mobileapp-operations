@@ -13,6 +13,8 @@ class BusAttendanceRow {
     this.hours,
     this.submitted = false,
     this.missing = false,
+    this.unknown = false,
+    this.inTeam = true,
     this.recordIds = const [],
     this.date,
   });
@@ -29,6 +31,12 @@ class BusAttendanceRow {
 
   /// Team labour with no punch on a Dubai day that did have bus punches.
   final bool missing;
+
+  /// Bus punch whose file id matches no active employee.
+  final bool unknown;
+
+  /// False when the punch is under this foreman but not in `x_labor_ids`.
+  final bool inTeam;
   final List<String> recordIds;
 
   /// Dubai work date (`YYYY-MM-DD`) when the row is one day of a range.
@@ -38,7 +46,10 @@ class BusAttendanceRow {
 
   bool get isSubmitted => submitted;
 
-  factory BusAttendanceRow.fromJson(Map<String, dynamic> json) {
+  factory BusAttendanceRow.fromJson(
+    Map<String, dynamic> json, {
+    bool inTeam = true,
+  }) {
     final hoursRaw = json['hours'];
     double? hours;
     if (hoursRaw is num) {
@@ -62,6 +73,8 @@ class BusAttendanceRow {
       hours: hours,
       submitted: tmBoolFromJson(json['submitted']),
       missing: tmBoolFromJson(json['missing']),
+      unknown: tmBoolFromJson(json['unknown']),
+      inTeam: inTeam,
       date: _nullableText(json['date']),
       recordIds: records is List
           ? [
@@ -116,16 +129,20 @@ class BusAttendanceDay {
       date: tmStringFromJson(json['date']),
       sourceFreshAt: _nullableText(json['source_fresh_at']),
       labours: _rows(json['labours']),
-      notInTeam: _rows(json['not_in_team']),
+      notInTeam: _rows(json['not_in_team'], inTeam: false),
     );
   }
 }
 
-List<BusAttendanceRow> _rows(Object? raw) {
+List<BusAttendanceRow> _rows(Object? raw, {bool inTeam = true}) {
   if (raw is! List) return const [];
   return [
     for (final row in raw)
-      if (row is Map) BusAttendanceRow.fromJson(Map<String, dynamic>.from(row)),
+      if (row is Map)
+        BusAttendanceRow.fromJson(
+          Map<String, dynamic>.from(row),
+          inTeam: inTeam,
+        ),
   ];
 }
 
