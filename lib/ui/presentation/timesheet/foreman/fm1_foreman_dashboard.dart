@@ -59,6 +59,9 @@ class Fm1ForemanDashboard extends ConsumerStatefulWidget {
 }
 
 class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
+  /// Your Team stays in the tree so it can be turned back on. Hidden for now.
+  static const _showYourTeam = false;
+
   TmForemanSiteLocation? _siteLocation;
   bool _siteLocLoading = false;
   String? _siteLocProjectsKey;
@@ -309,14 +312,16 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                                 ],
                               ),
                             ),
-                            const SizedBox(
-                              height: TimesheetModuleLayout.sectionGap,
-                            ),
-                            _YourTeamBox(
-                              laborCount: laborCount,
-                              labors: labors,
-                              onTap: () => _showLabors(buckets),
-                            ),
+                            if (_showYourTeam) ...[
+                              const SizedBox(
+                                height: TimesheetModuleLayout.sectionGap,
+                              ),
+                              _YourTeamBox(
+                                laborCount: laborCount,
+                                labors: labors,
+                                onTap: () => _showLabors(buckets),
+                              ),
+                            ],
                             const SizedBox(
                               height: TimesheetModuleLayout.sectionGap,
                             ),
@@ -338,40 +343,59 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                             const SizedBox(
                               height: TimesheetModuleLayout.sectionGap,
                             ),
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _HomeShortcutCard(
+                                      title: 'Bus Attendance',
+                                      subtitle: 'Team bus in/out',
+                                      icon: PhosphorIcons.bus(),
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFF16A34A),
+                                          Color(0xFF4ADE80),
+                                        ],
+                                      ),
+                                      onTap: () =>
+                                          Navigator.of(context).pushNamed(
+                                        TimesheetRouteNames
+                                            .foremanBusAttendance,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(
+                                    width: TimesheetModuleLayout.cardSpacing,
+                                  ),
+                                  Expanded(
+                                    child: _HomeShortcutCard(
+                                      title: 'My Timesheets',
+                                      subtitle: 'Submitted timesheets',
+                                      icon: PhosphorIcons.listBullets(),
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFF94A3B8),
+                                          Color(0xFF93C5FD),
+                                        ],
+                                      ),
+                                      onTap: () =>
+                                          Navigator.of(context).pushNamed(
+                                        TimesheetRouteNames.foremanMyTimesheets,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(
+                              height: TimesheetModuleLayout.sectionGap,
+                            ),
                             _HomeActionButton(
                               label: 'Print Timesheet',
                               icon: Icons.print_rounded,
                               onPressed: () => Navigator.of(context).pushNamed(
                                 TimesheetRouteNames.foremanTimesheetRecords,
-                              ),
-                            ),
-                            const SizedBox(
-                              height: TimesheetModuleLayout.sectionGap,
-                            ),
-                            _HomeEntryCard(
-                              title: 'Bus Attendance',
-                              subtitle: 'Team bus in/out',
-                              icon: PhosphorIcons.bus(),
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF16A34A), Color(0xFF4ADE80)],
-                              ),
-                              onColor: true,
-                              onTap: () => Navigator.of(context).pushNamed(
-                                TimesheetRouteNames.foremanBusAttendance,
-                              ),
-                            ),
-                            const SizedBox(
-                              height: TimesheetModuleLayout.sectionGap,
-                            ),
-                            _HomeEntryCard(
-                              title: 'My Timesheets',
-                              subtitle: 'Submitted timesheets',
-                              icon: PhosphorIcons.listBullets(),
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF94A3B8), Color(0xFF93C5FD)],
-                              ),
-                              onTap: () => Navigator.of(context).pushNamed(
-                                TimesheetRouteNames.foremanMyTimesheets,
                               ),
                             ),
                             const Spacer(),
@@ -912,39 +936,25 @@ class _HomeStatCard extends StatelessWidget {
   }
 }
 
-class _HomeEntryCard extends StatelessWidget {
-  const _HomeEntryCard({
+/// Half-width home box. Same footprint as [_HomeStatCard]: radius 12,
+/// minimum height 118, icon badge on top and the label underneath.
+class _HomeShortcutCard extends StatelessWidget {
+  const _HomeShortcutCard({
     required this.title,
     required this.subtitle,
     required this.icon,
+    required this.gradient,
     required this.onTap,
-    this.gradient,
-    this.badgeCount = 0,
-    this.onColor = false,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
+  final Gradient gradient;
   final VoidCallback onTap;
-  final Gradient? gradient;
-  final int badgeCount;
-
-  /// White title, subtitle and icon. Used on the green bus card.
-  final bool onColor;
 
   @override
   Widget build(BuildContext context) {
-    final titleColor = onColor ? Colors.white : _FmHomeTheme.ink;
-    final subtitleColor = onColor
-        ? Colors.white.withValues(alpha: 0.88)
-        : _FmHomeTheme.mutedSlate;
-    final iconColor = onColor
-        ? Colors.white
-        : gradient == null
-            ? _FmHomeTheme.orange
-            : const Color(0xFF334155);
-    final chevronColor = onColor ? Colors.white : _FmHomeTheme.mutedSlate;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -952,14 +962,91 @@ class _HomeEntryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(_FmHomeTheme.cardRadius),
         child: Ink(
           decoration: BoxDecoration(
-            color: gradient == null ? _FmHomeTheme.card : null,
             gradient: gradient,
             borderRadius: BorderRadius.circular(_FmHomeTheme.cardRadius),
-            border: Border.all(
-              color: onColor
-                  ? Colors.white.withValues(alpha: 0.28)
-                  : _FmHomeTheme.cardBorder,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+          ),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 118),
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Align(
+                  alignment: Alignment.topRight,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Icon(icon, size: 22, color: Colors.white),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    height: 1.2,
+                  ),
+                ),
+              ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeEntryCard extends StatelessWidget {
+  const _HomeEntryCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+    this.badgeCount = 0,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+  final int badgeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(_FmHomeTheme.cardRadius),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: _FmHomeTheme.card,
+            borderRadius: BorderRadius.circular(_FmHomeTheme.cardRadius),
+            border: Border.all(color: _FmHomeTheme.cardBorder),
           ),
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -968,17 +1055,11 @@ class _HomeEntryCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: onColor
-                      ? Colors.white.withValues(alpha: 0.22)
-                      : _FmHomeTheme.iconBadge,
+                  color: _FmHomeTheme.iconBadge,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: onColor
-                        ? Colors.white.withValues(alpha: 0.35)
-                        : _FmHomeTheme.cardBorder,
-                  ),
+                  border: Border.all(color: _FmHomeTheme.cardBorder),
                 ),
-                child: Icon(icon, size: 26, color: iconColor),
+                child: Icon(icon, size: 26, color: _FmHomeTheme.orange),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -987,8 +1068,8 @@ class _HomeEntryCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(
-                        color: titleColor,
+                      style: const TextStyle(
+                        color: _FmHomeTheme.ink,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
@@ -996,8 +1077,8 @@ class _HomeEntryCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: TextStyle(
-                        color: subtitleColor,
+                      style: const TextStyle(
+                        color: _FmHomeTheme.mutedSlate,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -1026,7 +1107,10 @@ class _HomeEntryCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
               ],
-              Icon(Icons.chevron_right_rounded, color: chevronColor),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: _FmHomeTheme.mutedSlate,
+              ),
             ],
           ),
         ),
