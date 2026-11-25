@@ -163,18 +163,6 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
       }
     }
 
-    final today = DateTime.now();
-    final showBusAttendance = ref
-        .watch(
-          busAttendanceDayProvider(
-            DateTime(today.year, today.month, today.day),
-          ),
-        )
-        .maybeWhen(
-          data: (day) => !day.disabled,
-          orElse: () => false,
-        );
-
     final laborCount = laborsAsync.maybeWhen(
       data: (list) => list.length,
       orElse: () => 0,
@@ -342,18 +330,16 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                             const SizedBox(
                               height: TimesheetModuleLayout.sectionGap,
                             ),
-                            if (showBusAttendance) ...[
-                              _HomeActionButton(
-                                label: 'Bus Attendance',
-                                icon: PhosphorIcons.bus(),
-                                onPressed: () => Navigator.of(context).pushNamed(
-                                  TimesheetRouteNames.foremanBusAttendance,
-                                ),
+                            _HomeActionButton(
+                              label: 'Bus Attendance',
+                              icon: PhosphorIcons.bus(),
+                              onPressed: () => Navigator.of(context).pushNamed(
+                                TimesheetRouteNames.foremanBusAttendance,
                               ),
-                              const SizedBox(
-                                height: TimesheetModuleLayout.sectionGap,
-                              ),
-                            ],
+                            ),
+                            const SizedBox(
+                              height: TimesheetModuleLayout.sectionGap,
+                            ),
                             _HomeActionButton(
                               label: 'Print Timesheet',
                               icon: Icons.print_rounded,
