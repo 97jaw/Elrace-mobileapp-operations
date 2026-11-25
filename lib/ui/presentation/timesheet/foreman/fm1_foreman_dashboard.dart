@@ -165,6 +165,18 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
       }
     }
 
+    final today = DateTime.now();
+    final showBusAttendance = ref
+        .watch(
+          busAttendanceDayProvider(
+            DateTime(today.year, today.month, today.day),
+          ),
+        )
+        .maybeWhen(
+          data: (day) => !day.disabled,
+          orElse: () => false,
+        );
+
     final laborCount = laborsAsync.maybeWhen(
       data: (list) => list.length,
       orElse: () => 0,
@@ -332,7 +344,21 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                             const SizedBox(
                               height: TimesheetModuleLayout.sectionGap,
                             ),
-                            _PrintTimesheetButton(
+                            if (showBusAttendance) ...[
+                              _HomeActionButton(
+                                label: 'Bus Attendance',
+                                icon: PhosphorIcons.bus(),
+                                onPressed: () => Navigator.of(context).pushNamed(
+                                  TimesheetRouteNames.foremanBusAttendance,
+                                ),
+                              ),
+                              const SizedBox(
+                                height: TimesheetModuleLayout.sectionGap,
+                              ),
+                            ],
+                            _HomeActionButton(
+                              label: 'Print Timesheet',
+                              icon: Icons.print_rounded,
                               onPressed: () => Navigator.of(context).pushNamed(
                                 TimesheetRouteNames.foremanTimesheetRecords,
                               ),
@@ -756,9 +782,15 @@ class _FloatingSubmitButton extends StatelessWidget {
   }
 }
 
-class _PrintTimesheetButton extends StatelessWidget {
-  const _PrintTimesheetButton({required this.onPressed});
+class _HomeActionButton extends StatelessWidget {
+  const _HomeActionButton({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
 
+  final String label;
+  final IconData icon;
   final VoidCallback onPressed;
 
   @override
@@ -784,16 +816,12 @@ class _PrintTimesheetButton extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.22),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.print_rounded,
-                  size: 16,
-                  color: Colors.white,
-                ),
+                child: Icon(icon, size: 16, color: Colors.white),
               ),
               const SizedBox(width: 10),
-              const Text(
-                'Print Timesheet',
-                style: TextStyle(
+              Text(
+                label,
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
                   fontSize: 15,
