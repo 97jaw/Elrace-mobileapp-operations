@@ -13,6 +13,7 @@ class BusAttendanceRow {
     this.hours,
     this.submitted = false,
     this.recordIds = const [],
+    this.date,
   });
 
   final int? employeeId;
@@ -25,6 +26,9 @@ class BusAttendanceRow {
   final double? hours;
   final bool submitted;
   final List<String> recordIds;
+
+  /// Dubai work date (`YYYY-MM-DD`) when the row is one day of a range.
+  final String? date;
 
   bool get isComplete => status == 'complete';
 
@@ -53,6 +57,7 @@ class BusAttendanceRow {
       busOut: _nullableText(json['bus_out']),
       hours: hours,
       submitted: tmBoolFromJson(json['submitted']),
+      date: _nullableText(json['date']),
       recordIds: records is List
           ? [
               for (final id in records)
@@ -122,6 +127,27 @@ List<BusAttendanceRow> _rows(Object? raw) {
 String? _nullableText(Object? value) {
   final text = tmStringFromJson(value).trim();
   return text.isEmpty ? null : text;
+}
+
+/// Inclusive Dubai date range used as the bus attendance provider key.
+class BusAttendanceQuery {
+  const BusAttendanceQuery(this.from, this.to);
+
+  final DateTime from;
+  final DateTime to;
+
+  DateTime get fromDay => DateTime(from.year, from.month, from.day);
+
+  DateTime get toDay => DateTime(to.year, to.month, to.day);
+
+  @override
+  bool operator ==(Object other) =>
+      other is BusAttendanceQuery &&
+      fromDay == other.fromDay &&
+      toDay == other.toDay;
+
+  @override
+  int get hashCode => Object.hash(fromDay, toDay);
 }
 
 String _ymd(DateTime value) {

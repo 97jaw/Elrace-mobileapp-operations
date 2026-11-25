@@ -66,8 +66,8 @@ final timesheetPendingSyncCountProvider = FutureProvider<int>((ref) async {
   return counts[0] + counts[1];
 });
 
-final timesheetMaintenanceTaskProvider = FutureProvider.autoDispose
-    .family<Task, String>((ref, projectId) async {
+final timesheetMaintenanceTaskProvider =
+    FutureProvider.autoDispose.family<Task, String>((ref, projectId) async {
   // Keep alive while the future is in flight so a brief unwatch (e.g. sheet
   // rebuild) does not dispose the load mid-await.
   final link = ref.keepAlive();
@@ -184,10 +184,10 @@ final timesheetTaskWorkersProvider = FutureProvider.autoDispose
   final scope = await ref.watch(timesheetHrScopeProvider.future);
   // Scoped by foreman role rather than submit rights, so a PM acting as a
   // foreman sees exactly that foreman's labors.
-  final allowed = resolution.role == TimesheetEffectiveRole.foreman &&
-          scope.hasLaborScope
-      ? scope.laborEmployeeIds
-      : null;
+  final allowed =
+      resolution.role == TimesheetEffectiveRole.foreman && scope.hasLaborScope
+          ? scope.laborEmployeeIds
+          : null;
   final env = await ref.watch(timesheetApiClientProvider).getTaskWorkers(
         taskId,
         allowedLaborEmployeeIds: allowed,
@@ -215,7 +215,8 @@ final timesheetAttendanceProvider = FutureProvider.autoDispose
 
 /// Project staff (`staff_list_ids` + supervisors) for chat / pickers.
 final timesheetProjectStaffProvider =
-    FutureProvider.family<List<TimesheetTeamMember>, String>((ref, projectId) async {
+    FutureProvider.family<List<TimesheetTeamMember>, String>(
+        (ref, projectId) async {
   if (projectId.trim().isEmpty) return const [];
   return ref.watch(timesheetApiClientProvider).fetchProjectStaff(projectId);
 });
@@ -365,9 +366,7 @@ final timesheetForemanLaborsProvider =
         includeDrivers: false,
       );
       if (fromList.isNotEmpty) {
-        return fromList
-            .map(TimesheetTeamMember.fromEmployee)
-            .toList()
+        return fromList.map(TimesheetTeamMember.fromEmployee).toList()
           ..sort((a, b) => a.name.compareTo(b.name));
       }
     } catch (_) {
@@ -410,11 +409,12 @@ final timesheetForemanLaborsProvider =
   return members;
 });
 
-/// Bus punches for one Dubai work date. Recreated when the date changes.
-final busAttendanceDayProvider = FutureProvider.autoDispose
-    .family<BusAttendanceDay, DateTime>((ref, date) {
-  final day = DateTime(date.year, date.month, date.day);
-  return ref.watch(timesheetApiClientProvider).fetchBusAttendance(day);
+/// Bus punches for an inclusive Dubai range. Recreated when the range changes.
+final busAttendanceRangeProvider = FutureProvider.autoDispose
+    .family<BusAttendanceDay, BusAttendanceQuery>((ref, query) {
+  return ref
+      .watch(timesheetApiClientProvider)
+      .fetchBusAttendance(query.fromDay, query.toDay);
 });
 
 /// Pending (captured but not yet submitted) attendance held for up to 1 hour.
@@ -433,7 +433,8 @@ final timesheetPmForemenProvider =
       ..sort((a, b) => a.name.compareTo(b.name));
   }
   if (scope.foremanEmployeeIds.isEmpty) return const [];
-  final roster = await ref.watch(timesheetApiClientProvider).fetchEmployeeRoster();
+  final roster =
+      await ref.watch(timesheetApiClientProvider).fetchEmployeeRoster();
   final members = <TimesheetTeamMember>[];
   for (final id in scope.foremanEmployeeIds) {
     TimesheetOdooEmployee? match;

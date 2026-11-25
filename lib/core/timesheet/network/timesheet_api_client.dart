@@ -741,13 +741,19 @@ class TimesheetApiClient {
   // Live Odoo loaders
   // ---------------------------------------------------------------------------
 
-  /// Bus punches for the foreman's team on one Dubai work date.
+  /// Bus punches for the foreman's team across an inclusive Dubai range.
   ///
-  /// Receive timeout is 45s because the proxy may page the bus API.
-  /// `disabled` means the server flag is off. Other failures keep the
-  /// server message (`BUS_AUTH`, `BUS_TIMEOUT`, `BUS_ERROR`).
-  Future<BusAttendanceDay> fetchBusAttendance(DateTime date) async {
-    final day = DateTime(date.year, date.month, date.day);
+  /// Sends `date` as well as `date_from` / `date_to` so a server that only
+  /// knows the single day still answers a one-day request. Receive timeout
+  /// is 45s because the proxy may page the bus API.
+  Future<BusAttendanceDay> fetchBusAttendance(
+    DateTime from,
+    DateTime to,
+  ) async {
+    final start = DateTime(from.year, from.month, from.day);
+    var end = DateTime(to.year, to.month, to.day);
+    if (end.isBefore(start)) end = start;
+    final day = start;
     if (!_useLiveOdoo) {
       return BusAttendanceDay.error(
         date: day,
@@ -758,7 +764,11 @@ class TimesheetApiClient {
     try {
       final body = await _transport.postJsonRpc(
         TimesheetOdooApiCatalog.busAttendance,
-        params: _scoped(<String, dynamic>{'date': _formatDate(day)}),
+        params: _scoped(<String, dynamic>{
+          'date': _formatDate(start),
+          'date_from': _formatDate(start),
+          'date_to': _formatDate(end),
+        }),
         receiveTimeout: const Duration(seconds: 45),
       );
       final result = body['result'];
@@ -963,9 +973,7 @@ class TimesheetApiClient {
         final result =
             _transport.parseResult(body, debugLabel: 'site_projects');
         final rows = _transport.parseMapList(result, key: 'data');
-        if (includeCompletedCount &&
-            result is Map &&
-            status == 'in_progress') {
+        if (includeCompletedCount && result is Map && status == 'in_progress') {
           _siteCompletedCount =
               tmIntOrNullFromJson(result['completed_count']) ?? 0;
         } else if (!includeCompletedCount) {

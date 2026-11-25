@@ -22,8 +22,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
-/// Foreman's team for one work date, from the bus, with the existing camera
-/// for anyone the bus did not record.
+/// Foreman's team for a Dubai date range, from the bus, with the existing
+/// camera for anyone the bus did not record.
 class FmBusAttendanceScreen extends ConsumerStatefulWidget {
   const FmBusAttendanceScreen({super.key});
 
@@ -33,11 +33,12 @@ class FmBusAttendanceScreen extends ConsumerStatefulWidget {
 }
 
 class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
-  late DateTime _date;
+  late DateTime _from;
+  late DateTime _to;
   String _query = '';
-  final Set<int> _selected = {};
-  final Map<int, TimesheetCaptureSessionEntry> _captured = {};
-  final Set<int> _localSubmitted = {};
+  final Set<String> _selected = {};
+  final Map<String, TimesheetCaptureSessionEntry> _captured = {};
+  final Set<String> _localSubmitted = {};
   bool _notInTeamOpen = false;
   bool _submitting = false;
 
@@ -61,8 +62,12 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _date = DateTime(now.year, now.month, now.day);
+    final today = DateTime(now.year, now.month, now.day);
+    _from = today;
+    _to = today;
   }
+
+  BusAttendanceQuery get _range => BusAttendanceQuery(_from, _to);
 
   Future<void> _resolveSiteLocation(
     List<Project> inProgress, {
@@ -123,44 +128,86 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
   }
 
   Future<void> _refresh() async {
-    ref.invalidate(busAttendanceDayProvider(_date));
-    await ref.read(busAttendanceDayProvider(_date).future);
+    ref.invalidate(busAttendanceRangeProvider(_range));
+    await ref.read(busAttendanceRangeProvider(_range).future);
   }
 
-  Future<void> _pickDate() async {
+  Future<void> _pickBound(bool isFrom) async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final current = isFrom ? _from : _to;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
-      firstDate: today.subtract(const Duration(days: 4)),
+      initialDate: current.isAfter(today) ? today : current,
+      firstDate: DateTime(2000),
       lastDate: today,
     );
     if (picked == null || !mounted) return;
+    final day = DateTime(picked.year, picked.month, picked.day);
     setState(() {
-      _date = DateTime(picked.year, picked.month, picked.day);
+      if (isFrom) {
+        _from = day;
+        if (_to.isBefore(_from)) _to = _from;
+      } else {
+        _to = day;
+        if (_from.isAfter(_to)) _from = _to;
+      }
       _selected.clear();
       _captured.clear();
       _localSubmitted.clear();
     });
   }
 
-  bool _submitted(BusAttendanceRow row) {
+  String _rowYmd(BusAttendanceRow row) {
+    final raw = (row.date ?? '').trim();
+    if (raw.length >= 10) return raw.substring(0, 10);
+    return _ymd(_from);
+  }
+
+  DateTime _workDate(BusAttendanceRow row) {
+    final parts = _rowYmd(row).split('-');
+    if (parts.length >= 3) {
+      final year = int.tryParse(parts[0]);
+      final month = int.tryParse(parts[1]);
+      final day = int.tryParse(parts[2]);
+      if (year != null && month != null && day != null) {
+        return DateTime(year, month, day);
+      }
+    }
+    return _from;
+  }
+
+  /// Viewing has no age limit. Selecting and the camera stop after 5 days.
+  bool _withinSubmitWindow(BusAttendanceRow row) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return today.difference(_workDate(row)).inDays <= 5;
+  }
+
+  String? _key(BusAttendanceRow row) {
     final id = row.employeeId;
-    return row.isSubmitted || (id != null && _localSubmitted.contains(id));
+    if (id == null) return null;
+    return '$id|${_rowYmd(row)}';
+  }
+
+  bool _submitted(BusAttendanceRow row) {
+    final key = _key(row);
+    return row.isSubmitted || (key != null && _localSubmitted.contains(key));
   }
 
   bool _ticked(BusAttendanceRow row) {
-    final id = row.employeeId;
+    final key = _key(row);
     if (_submitted(row)) return false;
-    if (row.isComplete) return true;
-    return id != null && _captured.containsKey(id);
+    if (row.isComplete && _withinSubmitWindow(row)) return true;
+    return key != null && _captured.containsKey(key);
   }
 
   bool _ready(BusAttendanceRow row) {
-    final id = row.employeeId;
-    if (id == null || _submitted(row)) return false;
-    return row.isComplete || _captured.containsKey(id);
+    final key = _key(row);
+    if (key == null || _submitted(row) || !_withinSubmitWindow(row)) {
+      return false;
+    }
+    return row.isComplete || _captured.containsKey(key);
   }
 
   int _rank(BusAttendanceRow row) {
@@ -190,12 +237,12 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
     return [for (final i in order) matched[i]];
   }
 
-  void _toggle(int employeeId, bool selected) {
+  void _toggle(String key, bool selected) {
     setState(() {
       if (selected) {
-        _selected.add(employeeId);
+        _selected.add(key);
       } else {
-        _selected.remove(employeeId);
+        _selected.remove(key);
       }
     });
   }
@@ -203,7 +250,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
   void _selectAllReady(List<BusAttendanceRow> visible) {
     final ready = [
       for (final row in visible)
-        if (_ready(row)) row.employeeId!,
+        if (_ready(row)) _key(row)!,
     ];
     final allOn = ready.isNotEmpty && ready.every(_selected.contains);
     setState(() {
@@ -217,7 +264,14 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
 
   Future<void> _capture(BusAttendanceRow row) async {
     final id = row.employeeId;
-    if (id == null || _submitted(row) || _captured.containsKey(id)) return;
+    final key = _key(row);
+    if (id == null ||
+        key == null ||
+        _submitted(row) ||
+        !_withinSubmitWindow(row) ||
+        _captured.containsKey(key)) {
+      return;
+    }
     final buckets = await ref.read(timesheetProjectBucketsProvider.future);
     if (!mounted) return;
     final entries = await _captureActions.captureForMember(
@@ -228,14 +282,18 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
         fileId: row.empId,
         imageUrl: row.image,
       ),
-      {..._captured.keys},
+      {
+        for (final capturedKey in _captured.keys)
+          if (int.tryParse(capturedKey.split('|').first) != null)
+            int.parse(capturedKey.split('|').first),
+      },
     );
     if (!mounted || entries.isEmpty) return;
     setState(() {
       for (final entry in entries) {
         if (entry.employeeId == id) {
-          _captured[id] = entry;
-          _selected.add(id);
+          _captured[key] = entry;
+          _selected.add(key);
         }
       }
     });
@@ -256,7 +314,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
       return;
     }
 
-    final day = ref.read(busAttendanceDayProvider(_date)).asData?.value;
+    final day = ref.read(busAttendanceRangeProvider(_range)).asData?.value;
     if (day == null || day.disabled || day.hasError) return;
 
     final TimesheetProjectBuckets buckets;
@@ -280,7 +338,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
 
     final chosen = [
       for (final row in day.labours)
-        if (row.employeeId != null && _selected.contains(row.employeeId)) row,
+        if (_key(row) != null && _selected.contains(_key(row))) row,
     ];
     if (chosen.isEmpty) return;
 
@@ -297,7 +355,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
         );
         continue;
       }
-      final capture = _captured[row.employeeId];
+      final capture = _captured[_key(row)];
       if (capture == null) {
         await _showStopped(_labourName(row), 'No times for this labour');
         return;
@@ -328,8 +386,16 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
       onProjectChanged: (project) => selectedProject = project,
       onRemoveCapture: (entry) {
         setState(() {
-          _captured.remove(entry.employeeId);
-          _selected.remove(entry.employeeId);
+          String? key;
+          for (final item in _captured.entries) {
+            if (identical(item.value, entry)) {
+              key = item.key;
+              break;
+            }
+          }
+          if (key == null) return;
+          _captured.remove(key);
+          _selected.remove(key);
         });
       },
       onReloadProjects: () =>
@@ -344,7 +410,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
 
     final remaining = [
       for (final row in day.labours)
-        if (row.employeeId != null && _selected.contains(row.employeeId)) row,
+        if (_key(row) != null && _selected.contains(_key(row))) row,
     ];
     if (remaining.isEmpty) return;
 
@@ -399,8 +465,9 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
         if (!mounted) return;
         final row = remaining[i];
         final id = row.employeeId!;
+        final key = _key(row)!;
         progress.value = 'Submitting ${i + 1}/${remaining.length}';
-        final capture = _captured[id];
+        final capture = _captured[key];
         final DateTime rowStart;
         final DateTime rowEnd;
         if (_usesBusTimes(row)) {
@@ -423,7 +490,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
             taskId: taskId,
             employeeIds: [id],
             employeeName: _labourName(row),
-            date: _date,
+            date: _workDate(row),
             dateTime: rowStart,
             dateTimeEnd: rowEnd,
             breakTimeHours: breakHours,
@@ -450,9 +517,9 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
         submittedAny = true;
         if (!mounted) return;
         setState(() {
-          _localSubmitted.add(id);
-          _selected.remove(id);
-          _captured.remove(id);
+          _localSubmitted.add(key);
+          _selected.remove(key);
+          _captured.remove(key);
         });
       }
     } finally {
@@ -464,7 +531,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
     }
 
     if (submittedAny) {
-      ref.invalidate(busAttendanceDayProvider(_date));
+      ref.invalidate(busAttendanceRangeProvider(_range));
     }
     if (!mounted || failName == null) return;
     await _showStopped(failName, failMessage ?? 'Submission failed');
@@ -490,7 +557,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
   Widget build(BuildContext context) {
     final bucketsAsync = ref.watch(timesheetProjectBucketsProvider);
     _watchSite(bucketsAsync);
-    final dayAsync = ref.watch(busAttendanceDayProvider(_date));
+    final dayAsync = ref.watch(busAttendanceRangeProvider(_range));
 
     return TmScaffold(
       glassTitle: 'Bus Attendance',
@@ -507,45 +574,65 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
                 ),
               ),
             ),
-      body: dayAsync.when(
-        loading: () => const TimesheetLoadingState(
-          style: TimesheetLoadingStyle.list,
-        ),
-        error: (_, __) => _scrollFill(
-          onRefresh: _refresh,
-          child: TimesheetErrorState(
-            message: 'Could not load bus attendance',
-            onRetry: _refresh,
-          ),
-        ),
-        data: (day) {
-          if (day.disabled) {
-            return _scrollFill(
-              onRefresh: _refresh,
-              child: const TimesheetEmptyState(
-                message: 'Bus attendance is turned off',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _DateChip(
+                label: 'From ${DateFormat('d MMM').format(_from)}',
+                onTap: () => _pickBound(true),
               ),
-            );
-          }
-          if (day.hasError) {
-            return _scrollFill(
+              const SizedBox(width: 8),
+              _DateChip(
+                label: 'To ${DateFormat('d MMM').format(_to)}',
+                onTap: () => _pickBound(false),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+              child: dayAsync.when(
+            loading: () => const TimesheetLoadingState(
+              style: TimesheetLoadingStyle.list,
+            ),
+            error: (_, __) => _scrollFill(
               onRefresh: _refresh,
               child: TimesheetErrorState(
-                message: _errorMessage(day),
+                message: 'Could not load bus attendance',
                 onRetry: _refresh,
               ),
-            );
-          }
-          if (day.labours.isEmpty) {
-            return _scrollFill(
-              onRefresh: _refresh,
-              child: const TimesheetEmptyState(
-                message: 'No labours in your team',
-              ),
-            );
-          }
-          return _list(day);
-        },
+            ),
+            data: (day) {
+              if (day.disabled) {
+                return _scrollFill(
+                  onRefresh: _refresh,
+                  child: const TimesheetEmptyState(
+                    message: 'Bus attendance is turned off',
+                  ),
+                );
+              }
+              if (day.hasError) {
+                return _scrollFill(
+                  onRefresh: _refresh,
+                  child: TimesheetErrorState(
+                    message: _errorMessage(day),
+                    onRetry: _refresh,
+                  ),
+                );
+              }
+              if (day.labours.isEmpty) {
+                return _scrollFill(
+                  onRefresh: _refresh,
+                  child: const TimesheetEmptyState(
+                    message: 'No labours in your team',
+                  ),
+                );
+              }
+              return _list(day);
+            },
+          )),
+        ],
       ),
     );
   }
@@ -554,9 +641,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
     final visible = _visible(day.labours);
     final ready = visible.where(_ready).length;
     final allReadyOn = ready > 0 &&
-        visible
-            .where(_ready)
-            .every((row) => _selected.contains(row.employeeId));
+        visible.where(_ready).every((row) => _selected.contains(_key(row)));
     final busOk =
         day.labours.where((row) => row.isComplete && !_submitted(row)).length;
     final missing =
@@ -569,11 +654,6 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          _DateChip(
-            label: DateFormat('EEE, d MMM').format(_date),
-            onTap: _pickDate,
-          ),
-          const SizedBox(height: 10),
           Text(
             'Bus ✓ $busOk  ·  Missing $missing  ·  Submitted $submitted',
             style: TimesheetModuleTypography.caption().copyWith(
@@ -623,7 +703,6 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
             _NotInTeamSection(
               open: _notInTeamOpen,
               rows: day.notInTeam,
-              date: _date,
               onToggle: () => setState(() => _notInTeamOpen = !_notInTeamOpen),
             ),
           ],
@@ -633,22 +712,26 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
   }
 
   Widget _card(BusAttendanceRow row) {
-    final id = row.employeeId;
+    final key = _key(row);
     final submitted = _submitted(row);
     final ready = _ready(row);
-    final showCamera = !submitted && !ready && id != null;
+    final showCamera = key != null &&
+        !submitted &&
+        _withinSubmitWindow(row) &&
+        !row.isComplete &&
+        !_captured.containsKey(key);
     return TmTimesheetEntryRow(
       homeLight: true,
       dimmed: submitted,
       showBreak: false,
       startLabel: _clock(row.busIn),
       subtitle: row.empId,
-      leading: ready && id != null
+      leading: ready && key != null
           ? Checkbox(
-              value: _selected.contains(id),
+              value: _selected.contains(key),
               activeColor: TimesheetModuleColors.accent,
               visualDensity: VisualDensity.compact,
-              onChanged: (value) => _toggle(id, value ?? false),
+              onChanged: (value) => _toggle(key, value ?? false),
             )
           : null,
       trailing: submitted
@@ -659,7 +742,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen> {
                   ? _BusCameraButton(onTap: () => _capture(row))
                   : null,
       row: {
-        'date': _ymd(_date),
+        'date': _rowYmd(row),
         'date_time_end': row.busOut,
         'employee': row.name.isEmpty ? row.empId : row.name,
         'unit_amount': row.hours,
@@ -933,13 +1016,11 @@ class _NotInTeamSection extends StatelessWidget {
   const _NotInTeamSection({
     required this.open,
     required this.rows,
-    required this.date,
     required this.onToggle,
   });
 
   final bool open;
   final List<BusAttendanceRow> rows;
-  final DateTime date;
   final VoidCallback onToggle;
 
   @override
@@ -980,7 +1061,9 @@ class _NotInTeamSection extends StatelessWidget {
               startLabel: _clock(row.busIn),
               subtitle: row.empId,
               row: {
-                'date': _ymd(date),
+                'date': (row.date ?? '').length >= 10
+                    ? row.date!.substring(0, 10)
+                    : '',
                 'date_time_end': row.busOut,
                 'employee': row.name.isEmpty ? row.empId : row.name,
                 'unit_amount': row.hours,
