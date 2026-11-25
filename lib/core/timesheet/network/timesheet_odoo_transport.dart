@@ -46,14 +46,18 @@ class TimesheetOdooTransport {
 
   bool get hasSession => authToken != null && authToken!.isNotEmpty;
 
-  Map<String, String> _headers({bool withAuth = true}) {
+  Map<String, String> _headers({
+    bool withAuth = true,
+    bool forceReal = false,
+  }) {
     return {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       if (withAuth && authToken != null && authToken!.isNotEmpty)
         'Authorization': 'Bearer $authToken',
       // Harmless when server param is OFF; required for the shadow pilot.
-      if (FeatureFlags.tsShadow) 'X-Elrace-Ts-Mode': 'shadow',
+      // forceReal omits the header so the server reads the real timesheet.
+      if (FeatureFlags.tsShadow && !forceReal) 'X-Elrace-Ts-Mode': 'shadow',
     };
   }
 
@@ -68,6 +72,7 @@ class TimesheetOdooTransport {
     String path, {
     required Map<String, dynamic> params,
     bool withAuth = true,
+    bool forceReal = false,
     CancelToken? cancelToken,
     Duration? receiveTimeout,
   }) async {
@@ -77,7 +82,7 @@ class TimesheetOdooTransport {
         '$baseUrl$p',
         data: {'jsonrpc': '2.0', 'params': params},
         options: Options(
-          headers: _headers(withAuth: withAuth),
+          headers: _headers(withAuth: withAuth, forceReal: forceReal),
           receiveTimeout: receiveTimeout,
         ),
         cancelToken: cancelToken,

@@ -618,8 +618,9 @@ class TimesheetApiClient {
   // ---------------------------------------------------------------------------
 
   Future<TimesheetSubmitResult> submitTimesheet(
-    TimesheetSubmitRequest request,
-  ) async {
+    TimesheetSubmitRequest request, {
+    bool forceReal = false,
+  }) async {
     if (useMockSubmit || !_transport.hasSession) {
       await Future<void>.delayed(const Duration(milliseconds: 280));
       return TimesheetSubmitResult(
@@ -645,6 +646,7 @@ class TimesheetApiClient {
       final response = await _transport.postJsonRpc(
         TimesheetOdooApiCatalog.submitTimesheet,
         params: request.toJsonRpcParams(appVersion: appVersion),
+        forceReal: forceReal,
       );
       final result = _transport.parseResult(response, debugLabel: 'submit');
       if (result is Map && result['success'] == true) {
@@ -840,41 +842,6 @@ class TimesheetApiClient {
         message: error.message,
       );
     }
-  }
-
-  /// Team timesheets on any project. One page of [limit] rows from [offset].
-  Future<TimesheetSubmittedPage> fetchMySubmittedTimesheets({
-    required DateTime from,
-    required DateTime to,
-    int offset = 0,
-    int limit = 20,
-  }) async {
-    if (!_useLiveOdoo) {
-      return const TimesheetSubmittedPage(rows: [], total: 0);
-    }
-    final body = await _transport.postJsonRpc(
-      TimesheetOdooApiCatalog.mySubmittedTimesheets,
-      params: _scoped(<String, dynamic>{
-        'date_from': _formatDate(from),
-        'date_to': _formatDate(to),
-        'offset': offset,
-        'limit': limit,
-      }),
-    );
-    final result = _transport.parseResult(
-      body,
-      debugLabel: 'timesheet/my_submitted',
-    );
-    if (result is Map && result['status']?.toString() == 'error') {
-      final message = result['message']?.toString().trim() ?? '';
-      throw TimesheetOdooException(
-        message.isEmpty ? 'Could not load timesheets' : message,
-      );
-    }
-    final rows = _transport.parseMapList(result, key: 'timesheets');
-    final totalRaw = result is Map ? result['total'] : null;
-    final total = totalRaw is num ? totalRaw.toInt() : rows.length;
-    return TimesheetSubmittedPage(rows: rows, total: total);
   }
 
   /// Live `hr.employee` x_labor_ids / x_foreman_ids (+ member cards).
@@ -1181,6 +1148,7 @@ class TimesheetApiClient {
     required DateTime fromDate,
     required DateTime toDate,
     Set<int>? allowedLaborEmployeeIds,
+    bool forceReal = false,
   }) async {
     if (!_useLiveOdoo) return const [];
     if (projectId.trim().isEmpty) return const [];
@@ -1191,6 +1159,7 @@ class TimesheetApiClient {
         fromDate: fromDate,
         toDate: toDate,
         employeeIds: allowedLaborEmployeeIds,
+        forceReal: forceReal,
       );
       if (rows.isNotEmpty ||
           allowedLaborEmployeeIds == null ||
@@ -1209,6 +1178,7 @@ class TimesheetApiClient {
       fromDate: fromDate,
       toDate: toDate,
       allowedLaborEmployeeIds: allowedLaborEmployeeIds,
+      forceReal: forceReal,
     );
   }
 
@@ -1217,6 +1187,7 @@ class TimesheetApiClient {
     required DateTime fromDate,
     required DateTime toDate,
     Set<int>? employeeIds,
+    bool forceReal = false,
   }) async {
     final projectIdParam = int.tryParse(projectId.trim()) ?? projectId.trim();
     final params = <String, dynamic>{
@@ -1230,6 +1201,7 @@ class TimesheetApiClient {
     final body = await _transport.postJsonRpc(
       TimesheetOdooApiCatalog.projectTimesheetsList,
       params: params,
+      forceReal: forceReal,
     );
     final result =
         _transport.parseResult(body, debugLabel: 'project/timesheets/list');
@@ -1241,6 +1213,7 @@ class TimesheetApiClient {
     required DateTime fromDate,
     required DateTime toDate,
     Set<int>? allowedLaborEmployeeIds,
+    bool forceReal = false,
   }) async {
     final tasksEnv = await getProjectTasks(projectId: projectId);
     final tasks = List<Task>.from(tasksEnv.data ?? const <Task>[]);
@@ -1272,6 +1245,7 @@ class TimesheetApiClient {
           taskId: task.id,
           fromDate: fromDate,
           toDate: toDate,
+          forceReal: forceReal,
         );
         for (final row in rows) {
           final rowId = row['id']?.toString() ?? '';
@@ -1310,6 +1284,7 @@ class TimesheetApiClient {
     required DateTime fromDate,
     required DateTime toDate,
     DateTime? filterToSingleDay,
+    bool forceReal = false,
   }) async {
     final taskIdParam = TimesheetDefaults.tryParseOdooInt(taskId);
     if (taskIdParam == null) return const [];
@@ -1320,6 +1295,7 @@ class TimesheetApiClient {
         'from_date': _formatDate(fromDate),
         'to_date': _formatDate(toDate),
       },
+      forceReal: forceReal,
     );
     final result =
         _transport.parseResult(body, debugLabel: 'task/timesheets/list');
@@ -1572,12 +1548,4 @@ bool _captureLocationRequired(Object? raw) {
   final text = raw?.toString().trim().toLowerCase() ?? '';
   if (text == 'false' || text == '0' || text == 'no') return false;
   return true;
-}
-
-/// One page from `POST /api/v2/timesheet/my_submitted`.
-class TimesheetSubmittedPage {
-  const TimesheetSubmittedPage({required this.rows, required this.total});
-
-  final List<Map<String, dynamic>> rows;
-  final int total;
 }

@@ -1,12 +1,13 @@
-import 'dart:async';
-
 import 'package:el_race/core/theme/timesheet_module_theme.dart';
+import 'package:el_race/core/timesheet/models/timesheet_models.dart';
 import 'package:el_race/core/timesheet/models/timesheet_submit_request.dart';
+import 'package:el_race/core/timesheet/network/timesheet_odoo_transport.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_data_providers.dart';
 import 'package:el_race/core/timesheet/services/timesheet_acting_guard.dart';
 import 'package:el_race/core/widgets/timesheet/timesheet_widgets.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/face_recognition/tm_timesheet_capture_confirm_sheet.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/tm_paginated_list_view.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_entry_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,12 +29,9 @@ class _FmTimesheetSubmittedListScreenState
 
   late DateTime _from;
   late DateTime _to;
-  final List<Map<String, dynamic>> _rows = [];
-  int _total = 0;
+  List<Map<String, dynamic>> _rows = const [];
   bool _loading = true;
-  bool _loadingMore = false;
   String? _error;
-  final ScrollController _scroll = ScrollController();
 
   @override
   void initState() {
@@ -41,24 +39,7 @@ class _FmTimesheetSubmittedListScreenState
     final now = DateTime.now();
     _to = DateTime(now.year, now.month, now.day);
     _from = _to.subtract(const Duration(days: 7));
-    _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  @override
-  void dispose() {
-    _scroll.removeListener(_onScroll);
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!_scroll.hasClients || _loading || _loadingMore) return;
-    if (_rows.length >= _total) return;
-    final position = _scroll.position;
-    final nearEnd = position.maxScrollExtent <= 0 ||
-        position.pixels >= position.maxScrollExtent - 240;
-    if (nearEnd) unawaited(_loadMore());
   }
 
   Future<void> _load() async {
@@ -67,24 +48,56 @@ class _FmTimesheetSubmittedListScreenState
       _error = null;
     });
     try {
-      final page =
-          await ref.read(timesheetApiClientProvider).fetchMySubmittedTimesheets(
-                from: _from,
-                to: _to,
-                offset: 0,
-                limit: _pageSize,
-              );
+      final buckets = await ref.read(timesheetProjectBucketsProvider.future);
+      final seenProjects = <String>{};
+      final projects = <Project>[];
+      for (final project in [...buckets.inProgress, ...buckets.completed]) {
+        if (seenProjects.add(project.id)) projects.add(project);
+      }
+      final client = ref.read(timesheetApiClientProvider);
+      final byId = <String, Map<String, dynamic>>{};
+      String? failure;
+      var loaded = 0;
+      for (final project in projects) {
+        try {
+          final rows = await client.fetchProjectTimesheetRowsForRange(
+            projectId: project.id,
+            fromDate: _from,
+            toDate: _to,
+            forceReal: true,
+          );
+          loaded++;
+          for (final row in rows) {
+            final id = '${row['id']}';
+            if (id.isEmpty) continue;
+            byId[id] = row;
+          }
+        } catch (error) {
+          failure ??= error is TimesheetOdooException
+              ? error.message
+              : 'Could not load timesheets';
+        }
+      }
       if (!mounted) return;
+      if (projects.isNotEmpty && loaded == 0) {
+        setState(() {
+          _rows = const [];
+          _loading = false;
+          _error = (failure ?? '').trim().isEmpty
+              ? 'Could not load timesheets'
+              : failure;
+        });
+        return;
+      }
+      final rows = byId.values.toList()
+        ..sort((a, b) {
+          final byDate = '${b['date']}'.compareTo('${a['date']}');
+          if (byDate != 0) return byDate;
+          return '${b['id']}'.compareTo('${a['id']}');
+        });
       setState(() {
-        _rows
-          ..clear()
-          ..addAll(page.rows);
-        _total = page.total;
+        _rows = rows;
         _loading = false;
-        _loadingMore = false;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _onScroll();
       });
     } catch (_) {
       if (!mounted) return;
@@ -92,32 +105,6 @@ class _FmTimesheetSubmittedListScreenState
         _loading = false;
         _error = 'Could not load timesheets';
       });
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_loading || _loadingMore || _rows.length >= _total) return;
-    setState(() => _loadingMore = true);
-    try {
-      final page =
-          await ref.read(timesheetApiClientProvider).fetchMySubmittedTimesheets(
-                from: _from,
-                to: _to,
-                offset: _rows.length,
-                limit: _pageSize,
-              );
-      if (!mounted) return;
-      setState(() {
-        _rows.addAll(page.rows);
-        _total = page.total;
-        _loadingMore = false;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _onScroll();
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loadingMore = false);
     }
   }
 
@@ -154,9 +141,10 @@ class _FmTimesheetSubmittedListScreenState
   }
 
   bool _canEdit(Map<String, dynamic> row) {
-    final created = _parseStamp(row['create_date']?.toString());
-    if (created == null) return false;
-    return !DateTime.now().isAfter(created.add(const Duration(days: 5)));
+    final stamp = _parseStamp(row['create_date']?.toString()) ??
+        _parseStamp(row['date']?.toString());
+    if (stamp == null) return false;
+    return !DateTime.now().isAfter(stamp.add(const Duration(days: 5)));
   }
 
   Future<void> _edit(Map<String, dynamic> row) async {
@@ -209,6 +197,7 @@ class _FmTimesheetSubmittedListScreenState
                     dateTimeEnd: newEnd,
                     breakTimeHours: newBreak,
                   ),
+                  forceReal: true,
                 );
         if (!result.success) {
           final message = (result.message ?? '').trim();
@@ -272,24 +261,14 @@ class _FmTimesheetSubmittedListScreenState
               child: RefreshIndicator(
                 color: TimesheetModuleColors.accent,
                 onRefresh: _load,
-                child: ListView.builder(
-                  controller: _scroll,
+                child: TmPaginatedListView(
+                  key: ValueKey(
+                      '${_from.toIso8601String()}|${_to.toIso8601String()}'),
+                  itemCount: _rows.length,
+                  pageSize: _pageSize,
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.only(bottom: 24),
-                  itemCount: _rows.length + (_loadingMore ? 1 : 0),
                   itemBuilder: (context, index) {
-                    if (index >= _rows.length) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ),
-                      );
-                    }
                     final row = _rows[index];
                     return TmTimesheetEntryRow(
                       row: row,
