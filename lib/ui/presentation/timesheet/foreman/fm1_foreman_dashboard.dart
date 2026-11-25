@@ -315,8 +315,11 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                             const SizedBox(
                               height: TimesheetModuleLayout.sectionGap,
                             ),
-                            _LaborTransferEntry(
-                              toApproveCount: ref
+                            _HomeEntryCard(
+                              title: 'Labor transfer',
+                              subtitle: 'Request or approve team moves',
+                              icon: PhosphorIcons.arrowsLeftRight(),
+                              badgeCount: ref
                                       .watch(laborTransferCountsProvider)
                                       .asData
                                       ?.value
@@ -325,16 +328,6 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                               onTap: () => Navigator.of(context).pushNamed(
                                 TimesheetRouteNames.laborTransferList,
                                 arguments: LtListAudience.foreman,
-                              ),
-                            ),
-                            const SizedBox(
-                              height: TimesheetModuleLayout.sectionGap,
-                            ),
-                            _HomeActionButton(
-                              label: 'Bus Attendance',
-                              icon: PhosphorIcons.bus(),
-                              onPressed: () => Navigator.of(context).pushNamed(
-                                TimesheetRouteNames.foremanBusAttendance,
                               ),
                             ),
                             const SizedBox(
@@ -350,10 +343,29 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                             const SizedBox(
                               height: TimesheetModuleLayout.sectionGap,
                             ),
-                            _HomeActionButton(
-                              label: 'My Timesheets',
+                            _HomeEntryCard(
+                              title: 'Bus Attendance',
+                              subtitle: 'Team bus in/out',
+                              icon: PhosphorIcons.bus(),
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF16A34A), Color(0xFF4ADE80)],
+                              ),
+                              onColor: true,
+                              onTap: () => Navigator.of(context).pushNamed(
+                                TimesheetRouteNames.foremanBusAttendance,
+                              ),
+                            ),
+                            const SizedBox(
+                              height: TimesheetModuleLayout.sectionGap,
+                            ),
+                            _HomeEntryCard(
+                              title: 'My Timesheets',
+                              subtitle: 'Submitted timesheets',
                               icon: PhosphorIcons.listBullets(),
-                              onPressed: () => Navigator.of(context).pushNamed(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF94A3B8), Color(0xFF93C5FD)],
+                              ),
+                              onTap: () => Navigator.of(context).pushNamed(
                                 TimesheetRouteNames.foremanMyTimesheets,
                               ),
                             ),
@@ -895,17 +907,39 @@ class _HomeStatCard extends StatelessWidget {
   }
 }
 
-class _LaborTransferEntry extends StatelessWidget {
-  const _LaborTransferEntry({
+class _HomeEntryCard extends StatelessWidget {
+  const _HomeEntryCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
     required this.onTap,
-    this.toApproveCount = 0,
+    this.gradient,
+    this.badgeCount = 0,
+    this.onColor = false,
   });
 
+  final String title;
+  final String subtitle;
+  final IconData icon;
   final VoidCallback onTap;
-  final int toApproveCount;
+  final Gradient? gradient;
+  final int badgeCount;
+
+  /// White title, subtitle and icon. Used on the green bus card.
+  final bool onColor;
 
   @override
   Widget build(BuildContext context) {
+    final titleColor = onColor ? Colors.white : _FmHomeTheme.ink;
+    final subtitleColor = onColor
+        ? Colors.white.withValues(alpha: 0.88)
+        : _FmHomeTheme.mutedSlate;
+    final iconColor = onColor
+        ? Colors.white
+        : gradient == null
+            ? _FmHomeTheme.orange
+            : const Color(0xFF334155);
+    final chevronColor = onColor ? Colors.white : _FmHomeTheme.mutedSlate;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -913,9 +947,14 @@ class _LaborTransferEntry extends StatelessWidget {
         borderRadius: BorderRadius.circular(_FmHomeTheme.cardRadius),
         child: Ink(
           decoration: BoxDecoration(
-            color: _FmHomeTheme.card,
+            color: gradient == null ? _FmHomeTheme.card : null,
+            gradient: gradient,
             borderRadius: BorderRadius.circular(_FmHomeTheme.cardRadius),
-            border: Border.all(color: _FmHomeTheme.cardBorder),
+            border: Border.all(
+              color: onColor
+                  ? Colors.white.withValues(alpha: 0.28)
+                  : _FmHomeTheme.cardBorder,
+            ),
           ),
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -924,34 +963,36 @@ class _LaborTransferEntry extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: _FmHomeTheme.iconBadge,
+                  color: onColor
+                      ? Colors.white.withValues(alpha: 0.22)
+                      : _FmHomeTheme.iconBadge,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _FmHomeTheme.cardBorder),
+                  border: Border.all(
+                    color: onColor
+                        ? Colors.white.withValues(alpha: 0.35)
+                        : _FmHomeTheme.cardBorder,
+                  ),
                 ),
-                child: Icon(
-                  PhosphorIcons.arrowsLeftRight(),
-                  size: 26,
-                  color: _FmHomeTheme.orange,
-                ),
+                child: Icon(icon, size: 26, color: iconColor),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Labor transfer',
+                      title,
                       style: TextStyle(
-                        color: _FmHomeTheme.ink,
+                        color: titleColor,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      'Request or approve team moves',
+                      subtitle,
                       style: TextStyle(
-                        color: _FmHomeTheme.mutedSlate,
+                        color: subtitleColor,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -959,7 +1000,7 @@ class _LaborTransferEntry extends StatelessWidget {
                   ],
                 ),
               ),
-              if (toApproveCount > 0) ...[
+              if (badgeCount > 0) ...[
                 Container(
                   constraints:
                       const BoxConstraints(minWidth: 20, minHeight: 20),
@@ -970,7 +1011,7 @@ class _LaborTransferEntry extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    toApproveCount > 99 ? '99+' : '$toApproveCount',
+                    badgeCount > 99 ? '99+' : '$badgeCount',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,
@@ -980,10 +1021,7 @@ class _LaborTransferEntry extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
               ],
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: _FmHomeTheme.mutedSlate,
-              ),
+              Icon(Icons.chevron_right_rounded, color: chevronColor),
             ],
           ),
         ),

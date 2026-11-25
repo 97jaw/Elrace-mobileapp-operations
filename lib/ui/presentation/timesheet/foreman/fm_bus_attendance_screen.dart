@@ -72,8 +72,10 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     _to = today;
     _tabs = TabController(length: _BusTab.values.length, vsync: this);
     _tabs.addListener(() {
-      if (_tabs.indexIsChanging || !mounted) return;
-      setState(() => _pageEpoch++);
+      if (!mounted) return;
+      setState(() {
+        if (!_tabs.indexIsChanging) _pageEpoch++;
+      });
     });
   }
 
@@ -619,37 +621,21 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _HeaderCard(
+          _RangeRow(
+            fromLabel: DateFormat('d MMM yyyy').format(_from),
+            toLabel: DateFormat('d MMM yyyy').format(_to),
             freshAt: dayAsync.asData?.value.sourceFreshAt,
+            onFrom: () => _pickBound(true),
+            onTo: () => _pickBound(false),
             onRefresh: _refresh,
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _DateBox(
-                  label: 'From',
-                  value: DateFormat('d MMM yyyy').format(_from),
-                  onTap: () => _pickBound(true),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _DateBox(
-                  label: 'To',
-                  value: DateFormat('d MMM yyyy').format(_to),
-                  onTap: () => _pickBound(false),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _tabBar(dayAsync.asData?.value),
           const SizedBox(height: 8),
           TmSearchField(
             hintText: 'Search name or file ID',
             onDebouncedChanged: (value) => setState(() => _query = value),
           ),
+          const SizedBox(height: 8),
+          _tabBar(dayAsync.asData?.value),
           _selectAll(dayAsync.asData?.value),
           Expanded(
               child: dayAsync.when(
@@ -705,25 +691,45 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     final missing = labours.where((row) => _onTab(row, _BusTab.missing)).length;
     final submitted =
         labours.where((row) => _onTab(row, _BusTab.submitted)).length;
-    final style = TimesheetModuleTypography.caption().copyWith(
-      fontWeight: FontWeight.w700,
-    );
+    final active = _activeTab;
     return TabBar(
       controller: _tabs,
       isScrollable: true,
       tabAlignment: TabAlignment.start,
-      indicatorColor: TimesheetModuleColors.accent,
+      indicatorSize: TabBarIndicatorSize.label,
       indicatorWeight: 3,
-      labelColor: TimesheetModuleColors.accent,
-      unselectedLabelColor: TimesheetModuleColors.warmMuted,
-      labelStyle: style,
-      unselectedLabelStyle: style,
+      indicatorColor: _tabTone(active).foreground,
       dividerColor: TimesheetModuleColors.glassBorder,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
       tabs: [
-        Tab(text: 'Bus ($bus)'),
-        Tab(text: 'Missing ($missing)'),
-        Tab(text: 'Submitted ($submitted)'),
+        _toneTab(_BusTab.bus, 'Bus ($bus)', active),
+        _toneTab(_BusTab.missing, 'Missing ($missing)', active),
+        _toneTab(_BusTab.submitted, 'Submitted ($submitted)', active),
       ],
+    );
+  }
+
+  Widget _toneTab(_BusTab tab, String label, _BusTab active) {
+    final tone = _tabTone(tab);
+    final selected = tab == active;
+    final background = selected ? tone.background : _lighter(tone.background);
+    final foreground = selected ? tone.foreground : _lighter(tone.foreground);
+    return Tab(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TimesheetModuleTypography.caption().copyWith(
+            color: foreground,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
     );
   }
 
@@ -947,10 +953,21 @@ Widget _scrollFill({
   );
 }
 
-class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({required this.freshAt, required this.onRefresh});
+class _RangeRow extends StatelessWidget {
+  const _RangeRow({
+    required this.fromLabel,
+    required this.toLabel,
+    required this.freshAt,
+    required this.onFrom,
+    required this.onTo,
+    required this.onRefresh,
+  });
 
+  final String fromLabel;
+  final String toLabel;
   final String? freshAt;
+  final VoidCallback onFrom;
+  final VoidCallback onTo;
   final Future<void> Function() onRefresh;
 
   @override
@@ -958,7 +975,7 @@ class _HeaderCard extends StatelessWidget {
     final stamp = (freshAt ?? '').trim();
     final when = stamp.isEmpty ? '—' : _freshAt(stamp);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      padding: const EdgeInsets.fromLTRB(8, 6, 2, 6),
       decoration: BoxDecoration(
         color: TimesheetModuleColors.glassSurface,
         borderRadius: BorderRadius.circular(TimesheetModuleLayout.cardRadiusMd),
@@ -967,30 +984,30 @@ class _HeaderCard extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Bus Attendance',
-                  style: TimesheetModuleTypography.h2().copyWith(
-                    color: TimesheetModuleColors.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Bus data as of $when',
-                  style: TimesheetModuleTypography.caption().copyWith(
-                    color: TimesheetModuleColors.warmMuted,
-                  ),
-                ),
-              ],
+            child: _DateBox(label: 'From', value: fromLabel, onTap: onFrom),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: _DateBox(label: 'To', value: toLabel, onTap: onTo),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            'Bus $when',
+            maxLines: 1,
+            style: TimesheetModuleTypography.caption().copyWith(
+              color: TimesheetModuleColors.ink,
+              fontWeight: FontWeight.w700,
             ),
           ),
           IconButton(
             tooltip: 'Refresh',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             onPressed: () => onRefresh(),
             icon: Icon(
               PhosphorIcons.arrowClockwise(),
+              size: 18,
               color: TimesheetModuleColors.accent,
             ),
           ),
@@ -999,6 +1016,23 @@ class _HeaderCard extends StatelessWidget {
     );
   }
 }
+
+class _TabTone {
+  const _TabTone(this.background, this.foreground);
+
+  final Color background;
+  final Color foreground;
+}
+
+_TabTone _tabTone(_BusTab tab) {
+  return switch (tab) {
+    _BusTab.bus => const _TabTone(Color(0xFFDCFCE7), Color(0xFF16A34A)),
+    _BusTab.missing => const _TabTone(Color(0xFFFEE2E2), Color(0xFFDC2626)),
+    _BusTab.submitted => const _TabTone(Color(0xFFF1F5F9), Color(0xFF64748B)),
+  };
+}
+
+Color _lighter(Color color) => Color.lerp(Colors.white, color, 0.42)!;
 
 class _DateBox extends StatelessWidget {
   const _DateBox({
@@ -1020,7 +1054,7 @@ class _DateBox extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(TimesheetModuleLayout.cardRadiusSm),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
             borderRadius:
                 BorderRadius.circular(TimesheetModuleLayout.cardRadiusSm),
