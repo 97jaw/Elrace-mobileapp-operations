@@ -100,6 +100,7 @@ abstract final class TimesheetSubmitParams {
   static const String taskId = 'task_id';
   static const String name = 'name';
   static const String breakTime = 'break_time';
+  static const String unitAmount = 'unit_amount';
   static const String leaveTypeId = 'leave_type_id';
   static const String employeeIds = 'employee_ids';
   static const String date = 'date';

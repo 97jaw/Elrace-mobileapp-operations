@@ -30,7 +30,11 @@ BusAttendanceRow _complete(int id, String name) => BusAttendanceRow(
       date: _today(),
     );
 
-Widget _app({bool shadow = false, bool submitEnabled = true}) {
+Widget _app({
+  bool shadow = false,
+  bool submitEnabled = true,
+  List<BusAttendanceRow> extra = const [],
+}) {
   final day = BusAttendanceDay(
     date: _today(),
     shadowMode: shadow,
@@ -47,6 +51,7 @@ Widget _app({bool shadow = false, bool submitEnabled = true}) {
         date: _today(),
       ),
       _complete(4, 'Dawood Ali').copyWithSubmitted(),
+      ...extra,
     ],
   );
   return ProviderScope(
@@ -114,8 +119,9 @@ void main() {
     SharedPref.sharedPreferences = await SharedPreferences.getInstance();
   });
 
-  testWidgets('Bus card moves to To Submit, survives a restart, can be removed',
-      (tester) async {
+  testWidgets(
+      'Bus card moves to Ready to submit on the Submitted tab, survives a '
+      'restart, can be removed', (tester) async {
     _ignoreFontOverflow();
     await tester.binding.setSurfaceSize(const Size(400, 900));
     await tester.pumpWidget(_app());
@@ -123,29 +129,33 @@ void main() {
 
     expect(find.text('Bus (2)'), findsOneWidget);
     expect(find.text('Missing (1)'), findsOneWidget);
-    expect(find.text('To Submit (0)'), findsOneWidget);
     expect(find.text('Submitted (1)'), findsOneWidget);
+    expect(find.textContaining('To Submit ('), findsNothing);
     expect(find.byType(Checkbox), findsNothing);
-    expect(find.text('Select all ready'), findsNothing);
-    expect(find.text('Move all ready to To Submit'), findsOneWidget);
+    expect(find.text('Move all ready to Submit'), findsOneWidget);
     expect(find.textContaining('Submit & Confirm'), findsNothing);
 
     await tester.tap(find.text('To Submit').first);
     await tester.pumpAndSettle();
     expect(find.text('Bus (1)'), findsOneWidget);
-    expect(find.text('To Submit (1)'), findsOneWidget);
+    // The Submitted tab counts the ready list too.
+    expect(find.text('Submitted (2)'), findsOneWidget);
+    // The submit button is on every tab as soon as one labour is staged.
+    expect(find.text('Submit & Confirm (1)'), findsOneWidget);
 
     // New app instance, same phone storage: the list is still there.
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
-    expect(find.text('To Submit (1)'), findsOneWidget);
     expect(find.text('Bus (1)'), findsOneWidget);
-
-    await tester.tap(find.text('To Submit (1)'));
-    await tester.pumpAndSettle();
-    expect(find.text('Remove'), findsOneWidget);
+    expect(find.text('Submitted (2)'), findsOneWidget);
     expect(find.text('Submit & Confirm (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Submitted (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ready to submit (1)'), findsOneWidget);
+    expect(find.text('Submitted (1)'), findsOneWidget);
+    expect(find.text('Remove'), findsOneWidget);
     // Not a pilot foreman: the button says why it is off.
     expect(
       find.text('Submit available for pilot foremen only'),
@@ -154,8 +164,9 @@ void main() {
 
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
-    expect(find.text('To Submit (0)'), findsOneWidget);
+    expect(find.text('Ready to submit (1)'), findsNothing);
     expect(find.text('Bus (2)'), findsOneWidget);
+    expect(find.text('Submitted (1)'), findsOneWidget);
     expect(find.textContaining('Submit & Confirm'), findsNothing);
     await _drainChatTimer(tester);
   });
@@ -165,10 +176,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     await tester.pumpWidget(_app(shadow: true));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Move all ready to To Submit'));
-    await tester.pumpAndSettle();
-    expect(find.text('To Submit (2)'), findsOneWidget);
-    await tester.tap(find.text('To Submit (2)'));
+    await tester.tap(find.text('Move all ready to Submit'));
     await tester.pumpAndSettle();
     expect(find.text('Submit & Confirm (2)'), findsOneWidget);
     expect(find.text('Submit available for pilot foremen only'), findsNothing);
@@ -181,7 +189,38 @@ void main() {
     await tester.pumpWidget(_app(shadow: true, submitEnabled: false));
     await tester.pumpAndSettle();
     expect(find.text('To Submit'), findsNothing);
-    expect(find.text('Move all ready to To Submit'), findsNothing);
+    expect(find.text('Move all ready to Submit'), findsNothing);
+    // Each complete card says why it has no button.
+    expect(find.text('Submit is turned off'), findsNWidgets(2));
+    await _drainChatTimer(tester);
+  });
+
+  testWidgets('A complete card older than 5 days says why', (tester) async {
+    _ignoreFontOverflow();
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    final old = DateTime.now().subtract(const Duration(days: 6));
+    final ymd = '${old.year.toString().padLeft(4, '0')}-'
+        '${old.month.toString().padLeft(2, '0')}-'
+        '${old.day.toString().padLeft(2, '0')}';
+    await tester.pumpWidget(
+      _app(
+        extra: [
+          BusAttendanceRow(
+            employeeId: 9,
+            empId: '9',
+            name: 'Old Day',
+            status: 'complete',
+            busIn: '$ymd 06:50:00',
+            busOut: '$ymd 17:25:00',
+            hours: 10.5,
+            date: ymd,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Older than 5 days'), findsOneWidget);
+    expect(find.text('To Submit'), findsNWidgets(2));
     await _drainChatTimer(tester);
   });
 }

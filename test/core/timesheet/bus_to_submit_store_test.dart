@@ -22,7 +22,6 @@ BusStagedEntry bus(
       source: BusStagedSource.bus,
       empId: '$id',
       name: 'Labour $id',
-      stagedAt: DateTime(2026, 11, 25, 8),
       busIn: busIn,
       busOut: busOut,
       hours: 10.58,
@@ -102,7 +101,6 @@ void main() {
         source: BusStagedSource.camera,
         empId: '2',
         name: 'Labour 2',
-        stagedAt: DateTime(2026, 11, 25, 9, 31),
         capture: capture(2),
       );
       final back = BusStagedEntry.fromJson(entry.toJson())!;
@@ -139,7 +137,6 @@ void main() {
         source: BusStagedSource.camera,
         empId: '2',
         name: 'L',
-        stagedAt: DateTime(2026, 11, 25),
         capture: capture(2),
       ).toRow();
       expect(cam.isComplete, isFalse);
@@ -159,7 +156,6 @@ void main() {
           source: BusStagedSource.camera,
           empId: '2',
           name: 'Labour 2',
-          stagedAt: DateTime(2026, 11, 29, 9),
           capture: capture(2),
         ),
       ]);
@@ -171,13 +167,12 @@ void main() {
     test('has no 1-hour expiry: an entry saved hours ago is still there',
         () async {
       await BusToSubmitStore.save('42', [
-        BusStagedEntry(
+        const BusStagedEntry(
           employeeId: 1,
           date: '2026-11-30',
           source: BusStagedSource.bus,
           empId: '1',
           name: 'L',
-          stagedAt: DateTime(2026, 11, 30, 5),
           busIn: '2026-11-30 06:50:00',
           busOut: '2026-11-30 17:00:00',
         ),
@@ -211,13 +206,9 @@ void main() {
       expect(again.map((e) => e.employeeId), [1]);
     });
 
-    test('saving an empty list removes the key; clear removes it too',
-        () async {
+    test('saving an empty list removes the key', () async {
       await BusToSubmitStore.save('42', [bus(1, '2026-11-29')]);
       await BusToSubmitStore.save('42', const []);
-      expect(await BusToSubmitStore.load('42', now: now), isEmpty);
-      await BusToSubmitStore.save('42', [bus(1, '2026-11-29')]);
-      await BusToSubmitStore.clear('42');
       expect(await BusToSubmitStore.load('42', now: now), isEmpty);
     });
 
@@ -264,7 +255,6 @@ void main() {
         to: to,
       );
       expect(r.entries.map((e) => e.employeeId), [2]);
-      expect(r.dropped, ['1|2026-11-25']);
       expect(r.changed, isTrue);
     });
 
@@ -299,7 +289,6 @@ void main() {
         to: to,
       );
       expect(r.entries, isEmpty);
-      expect(r.dropped, ['1|2026-11-25']);
     });
 
     test('camera entries only drop when submitted', () {
@@ -309,7 +298,6 @@ void main() {
         source: BusStagedSource.camera,
         empId: '5',
         name: 'L',
-        stagedAt: DateTime(2026, 11, 25, 9),
         capture: capture(5),
       );
       final kept = reconcileBusStaged(
