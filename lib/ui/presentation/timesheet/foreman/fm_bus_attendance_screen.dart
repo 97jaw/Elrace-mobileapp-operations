@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:el_race/core/theme/timesheet_module_theme.dart';
 import 'package:el_race/core/timesheet/models/bus_attendance_row.dart';
+import 'package:el_race/core/timesheet/models/bus_staged_entry.dart';
 import 'package:el_race/core/timesheet/models/timesheet_models.dart';
 import 'package:el_race/core/timesheet/models/timesheet_submit_request.dart';
 import 'package:el_race/core/timesheet/models/timesheet_team_member.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_data_providers.dart';
+import 'package:el_race/core/timesheet/services/bus_to_submit_store.dart';
 import 'package:el_race/core/timesheet/services/timesheet_acting_guard.dart';
+import 'package:el_race/core/timesheet/services/timesheet_project_access_service.dart';
 import 'package:el_race/core/timesheet/services/tm_project_location_notify_service.dart';
 import 'package:el_race/core/widgets/timesheet/timesheet_widgets.dart';
 import 'package:el_race/ui/presentation/home_screen/repository/location_reop.dart';
@@ -33,7 +36,7 @@ class FmBusAttendanceScreen extends ConsumerStatefulWidget {
       _FmBusAttendanceScreenState();
 }
 
-enum _BusTab { bus, missing, submitted }
+enum _BusTab { bus, missing, toSubmit, submitted }
 
 class _TabTone {
   const _TabTone(this.color, this.background);
@@ -44,12 +47,20 @@ class _TabTone {
 
 class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     with SingleTickerProviderStateMixin {
+  static const _moveDuration = Duration(milliseconds: 220);
+
   late DateTime _from;
   late DateTime _to;
   late final TabController _tabs;
   String _query = '';
-  final Set<String> _selected = {};
-  final Map<String, TimesheetCaptureSessionEntry> _captured = {};
+
+  /// Labours the foreman moved to To Submit, kept on the phone until they are
+  /// submitted, removed, or older than the 5-day window.
+  final Map<String, BusStagedEntry> _staged = {};
+  bool _stagedLoaded = false;
+
+  /// Keys playing the move animation, so a card slides away before it moves.
+  final Set<String> _leaving = {};
   final Set<String> _localSubmitted = {};
   bool _submitting = false;
   int _pageEpoch = 0;
@@ -84,6 +95,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         if (!_tabs.indexIsChanging) _pageEpoch++;
       });
     });
+    unawaited(_loadStaged());
   }
 
   @override
@@ -94,12 +106,56 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   _BusTab get _activeTab => _BusTab.values[_tabs.index];
 
-  /// Ticking and submitting need a complete, healthy answer for the range
-  /// and the server switch (`submit_enabled`) turned on.
-  bool _submitAllowed(BusAttendanceDay? day) =>
-      day != null && day.canStage && !day.truncated;
-
   BusAttendanceQuery get _range => BusAttendanceQuery(_from, _to);
+
+  /// One saved list per foreman (the acting foreman when acting as one).
+  String get _foremanKey {
+    final id = ref.read(timesheetApiClientProvider).actingEmployeeId ??
+        TimesheetProjectAccessService.loginEmployeeId();
+    return '${id ?? 'unknown'}';
+  }
+
+  Future<void> _loadStaged() async {
+    final saved = await BusToSubmitStore.load(_foremanKey);
+    if (!mounted) return;
+    setState(() {
+      for (final entry in saved) {
+        _staged.putIfAbsent(entry.key, () => entry);
+      }
+      _stagedLoaded = true;
+    });
+    _reconcile(ref.read(busAttendanceRangeProvider(_range)).asData?.value);
+  }
+
+  Future<void> _persistStaged() async {
+    if (!_stagedLoaded) return;
+    await BusToSubmitStore.save(_foremanKey, _staged.values.toList());
+  }
+
+  /// Re-applies the saved list to fresh bus data: drops anything now
+  /// submitted on the server, and takes the server's In/Out if it changed.
+  void _reconcile(BusAttendanceDay? day) {
+    if (day == null ||
+        !_stagedLoaded ||
+        _staged.isEmpty ||
+        day.disabled ||
+        day.hasError) {
+      return;
+    }
+    final result = reconcileBusStaged(
+      staged: _staged.values.toList(),
+      day: day,
+      from: _ymd(_from),
+      to: _ymd(_to),
+    );
+    if (!result.changed) return;
+    setState(() {
+      _staged
+        ..clear()
+        ..addEntries(result.entries.map((e) => MapEntry(e.key, e)));
+    });
+    unawaited(_persistStaged());
+  }
 
   Future<void> _resolveSiteLocation(
     List<Project> inProgress, {
@@ -186,103 +242,100 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     setState(() {
       _from = next.fromDay;
       _to = next.toDay;
-      _selected.clear();
-      _captured.clear();
+      _leaving.clear();
       _localSubmitted.clear();
     });
   }
 
-  String _dayLabel(BusAttendanceRow row) {
-    final parsed = DateTime.tryParse(_rowYmd(row));
-    if (parsed == null) return _rowYmd(row);
+  String _dayLabelOf(String ymd) {
+    final parsed = DateTime.tryParse(ymd);
+    if (parsed == null) return ymd;
     return DateFormat('EEE, d MMM yyyy').format(parsed);
   }
 
-  String _rowYmd(BusAttendanceRow row) {
-    final raw = (row.date ?? '').trim();
-    if (raw.length >= 10) return raw.substring(0, 10);
-    return _ymd(_from);
-  }
+  String _rowYmd(BusAttendanceRow row) => row.workDate(_ymd(_from));
 
-  DateTime _workDate(BusAttendanceRow row) {
-    final parts = _rowYmd(row).split('-');
-    if (parts.length >= 3) {
-      final year = int.tryParse(parts[0]);
-      final month = int.tryParse(parts[1]);
-      final day = int.tryParse(parts[2]);
-      if (year != null && month != null && day != null) {
-        return DateTime(year, month, day);
-      }
-    }
-    return _from;
-  }
+  DateTime _workDate(String ymd) => _dateFromYmd(ymd) ?? _from;
 
-  /// Viewing has no age limit. Selecting and the camera stop after 5 days.
-  bool _withinSubmitWindow(BusAttendanceRow row) {
+  /// Viewing has no age limit. Staging and the camera stop after 5 days.
+  bool _withinSubmitWindow(String ymd) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    return today.difference(_workDate(row)).inDays <= 5;
+    return today.difference(_workDate(ymd)).inDays <= 5;
   }
 
-  String? _key(BusAttendanceRow row) {
-    final id = row.employeeId;
-    if (id == null) return null;
-    return '$id|${_rowYmd(row)}';
-  }
+  String? _key(BusAttendanceRow row) => row.stagingKey(_ymd(_from));
 
   bool _submitted(BusAttendanceRow row) {
     final key = _key(row);
     return row.isSubmitted || (key != null && _localSubmitted.contains(key));
   }
 
-  bool _ready(BusAttendanceRow row) {
+  bool _isStaged(BusAttendanceRow row) {
     final key = _key(row);
-    if (row.unknown ||
-        key == null ||
-        _submitted(row) ||
-        !_withinSubmitWindow(row)) {
-      return false;
-    }
-    return row.isComplete || _captured.containsKey(key);
+    return key != null && _staged.containsKey(key);
+  }
+
+  bool _usesBusTimes(BusAttendanceRow row) =>
+      row.isComplete &&
+      _parseBus(row.busIn) != null &&
+      _parseBus(row.busOut) != null;
+
+  /// A bus row the foreman can move to To Submit.
+  bool _canStage(BusAttendanceRow row, BusAttendanceDay? day) {
+    if (day == null || !day.canStage) return false;
+    final key = _key(row);
+    return !row.unknown &&
+        key != null &&
+        !_submitted(row) &&
+        !_staged.containsKey(key) &&
+        _withinSubmitWindow(_rowYmd(row)) &&
+        _usesBusTimes(row);
   }
 
   int _rank(BusAttendanceRow row) {
     if (_submitted(row)) return 3;
-    final key = _key(row);
-    if (row.isComplete || (key != null && _captured.containsKey(key))) {
-      return 0;
-    }
+    if (row.isComplete) return 0;
     if (row.status == 'missing_out') return 1;
     return 2;
   }
 
   bool _onTab(BusAttendanceRow row, _BusTab tab) {
+    if (tab == _BusTab.toSubmit) return false;
     if (_submitted(row)) return tab == _BusTab.submitted;
+    if (_isStaged(row)) return false;
     if (row.missing) return tab == _BusTab.missing;
     if (row.status != 'none') return tab == _BusTab.bus;
     return false;
   }
 
-  List<BusAttendanceRow> _visible(List<BusAttendanceRow> labours, _BusTab tab) {
-    final onTab = [
-      for (final row in labours)
-        if (_onTab(row, tab)) row,
-    ];
+  bool _matches(String name, String empId) {
     final q = _query.trim().toLowerCase();
-    final matched = List<BusAttendanceRow>.of(
-      q.isEmpty
-          ? onTab
-          : onTab.where(
-              (row) =>
-                  row.name.toLowerCase().contains(q) ||
-                  row.empId.toLowerCase().contains(q),
-            ),
-    );
+    if (q.isEmpty) return true;
+    return name.toLowerCase().contains(q) || empId.toLowerCase().contains(q);
+  }
+
+  List<BusAttendanceRow> _visible(List<BusAttendanceRow> labours, _BusTab tab) {
+    if (tab == _BusTab.toSubmit) {
+      final entries = [
+        for (final entry in _staged.values)
+          if (_matches(entry.name, entry.empId)) entry,
+      ]..sort((a, b) {
+          final byDate = a.date.compareTo(b.date);
+          if (byDate != 0) return byDate;
+          return a.name.compareTo(b.name);
+        });
+      return [for (final entry in entries) entry.toRow()];
+    }
+    final matched = [
+      for (final row in labours)
+        if (_onTab(row, tab) && _matches(row.name, row.empId)) row,
+    ];
     if (tab == _BusTab.missing) {
       matched.sort((a, b) {
         final byDate = _rowYmd(a).compareTo(_rowYmd(b));
         if (byDate != 0) return byDate;
-        return _labourName(a).compareTo(_labourName(b));
+        return _displayName(a).compareTo(_displayName(b));
       });
       return matched;
     }
@@ -295,28 +348,63 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     return [for (final i in order) matched[i]];
   }
 
-  void _toggle(String key, bool selected) {
-    setState(() {
-      if (selected) {
-        _selected.add(key);
-      } else {
-        _selected.remove(key);
-      }
+  void _stage(BusStagedEntry entry) {
+    setState(() => _staged[entry.key] = entry);
+    unawaited(_persistStaged());
+  }
+
+  /// Slides the card away, then runs [then] once.
+  Future<void> _animateOut(String key, VoidCallback then) async {
+    if (_leaving.contains(key)) return;
+    setState(() => _leaving.add(key));
+    await Future<void>.delayed(_moveDuration);
+    if (!mounted) return;
+    setState(() => _leaving.remove(key));
+    then();
+  }
+
+  Future<void> _moveToSubmit(BusAttendanceRow row) async {
+    final key = _key(row);
+    final day = ref.read(busAttendanceRangeProvider(_range)).asData?.value;
+    if (key == null || !_canStage(row, day)) return;
+    await _animateOut(key, () {
+      _stage(
+        BusStagedEntry.fromRow(
+          row,
+          date: _rowYmd(row),
+          source: BusStagedSource.bus,
+          now: DateTime.now(),
+        ),
+      );
     });
   }
 
-  void _selectAllReady(List<BusAttendanceRow> visible) {
+  void _moveAllReady(BusAttendanceDay day, List<BusAttendanceRow> visible) {
     final ready = [
       for (final row in visible)
-        if (_ready(row)) _key(row)!,
+        if (_canStage(row, day)) row,
     ];
-    final allOn = ready.isNotEmpty && ready.every(_selected.contains);
+    if (ready.isEmpty) return;
+    final now = DateTime.now();
     setState(() {
-      if (allOn) {
-        _selected.removeAll(ready);
-      } else {
-        _selected.addAll(ready);
+      for (final row in ready) {
+        final entry = BusStagedEntry.fromRow(
+          row,
+          date: _rowYmd(row),
+          source: BusStagedSource.bus,
+          now: now,
+        );
+        _staged[entry.key] = entry;
       }
+    });
+    unawaited(_persistStaged());
+  }
+
+  Future<void> _removeStaged(String key) async {
+    if (_submitting || !_staged.containsKey(key)) return;
+    await _animateOut(key, () {
+      setState(() => _staged.remove(key));
+      unawaited(_persistStaged());
     });
   }
 
@@ -326,8 +414,8 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     if (id == null ||
         key == null ||
         _submitted(row) ||
-        !_withinSubmitWindow(row) ||
-        _captured.containsKey(key)) {
+        !_withinSubmitWindow(_rowYmd(row)) ||
+        _staged.containsKey(key)) {
       return;
     }
     final buckets = await ref.read(timesheetProjectBucketsProvider.future);
@@ -341,32 +429,28 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         imageUrl: row.image,
       ),
       {
-        for (final capturedKey in _captured.keys)
-          if (int.tryParse(capturedKey.split('|').first) != null)
-            int.parse(capturedKey.split('|').first),
+        for (final entry in _staged.values)
+          if (entry.isCamera) entry.employeeId,
       },
     );
     if (!mounted || entries.isEmpty) return;
-    final allowed = _submitAllowed(
-      ref.read(busAttendanceRangeProvider(_range)).asData?.value,
-    );
-    setState(() {
-      for (final entry in entries) {
-        if (entry.employeeId == id) {
-          _captured[key] = entry;
-          if (allowed) _selected.add(key);
-        }
-      }
-    });
+    for (final entry in entries) {
+      if (entry.employeeId != id) continue;
+      // A successful 1:1 capture goes straight to To Submit.
+      _stage(
+        BusStagedEntry.fromRow(
+          row,
+          date: _rowYmd(row),
+          source: BusStagedSource.camera,
+          now: DateTime.now(),
+          capture: entry,
+        ),
+      );
+    }
   }
 
-  bool _usesBusTimes(BusAttendanceRow row) =>
-      row.isComplete &&
-      _parseBus(row.busIn) != null &&
-      _parseBus(row.busOut) != null;
-
   Future<void> _submit() async {
-    if (_submitting || _selected.isEmpty) return;
+    if (_submitting || _staged.isEmpty) return;
     if (TimesheetActingGuard.blockWrite(
       context,
       ref,
@@ -376,7 +460,23 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     }
 
     final day = ref.read(busAttendanceRangeProvider(_range)).asData?.value;
-    if (day == null || !_submitAllowed(day)) return;
+    if (day == null || !day.canSubmit) return;
+
+    final fresh = BusToSubmitStore.withinWindow(_staged.values.toList());
+    if (fresh.length != _staged.length) {
+      setState(() {
+        _staged
+          ..clear()
+          ..addEntries(fresh.map((e) => MapEntry(e.key, e)));
+      });
+      await _persistStaged();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Removed labours older than 5 days'),
+        ),
+      );
+    }
 
     final TimesheetProjectBuckets buckets;
     try {
@@ -397,28 +497,34 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       return;
     }
 
-    final chosen = [
-      for (final row in _people(day))
-        if (_key(row) != null && _selected.contains(_key(row))) row,
-    ];
+    final chosen = _stagedSorted();
     if (chosen.isEmpty) return;
 
     final captures = <TimesheetCaptureSessionEntry>[];
     final locked = <TmConfirmLockedTime>[];
-    for (final row in chosen) {
-      if (_usesBusTimes(row)) {
+    for (final entry in chosen) {
+      if (entry.isBus) {
+        final busIn = _parseBus(entry.busIn);
+        final busOut = _parseBus(entry.busOut);
+        if (busIn == null || busOut == null) {
+          await _showStopped(
+            _nameOf(entry.name),
+            'No times for this labour',
+          );
+          return;
+        }
         locked.add(
           TmConfirmLockedTime(
-            name: _labourName(row),
-            start: _parseBus(row.busIn)!,
-            end: _parseBus(row.busOut)!,
+            name: _nameOf(entry.name),
+            start: busIn,
+            end: busOut,
           ),
         );
         continue;
       }
-      final capture = _captured[_key(row)];
+      final capture = entry.capture;
       if (capture == null) {
-        await _showStopped(_labourName(row), 'No times for this labour');
+        await _showStopped(_nameOf(entry.name), 'No times for this labour');
         return;
       }
       captures.add(capture);
@@ -446,18 +552,16 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       initialProject: selectedProject,
       onProjectChanged: (project) => selectedProject = project,
       onRemoveCapture: (entry) {
-        setState(() {
-          String? key;
-          for (final item in _captured.entries) {
-            if (identical(item.value, entry)) {
-              key = item.key;
-              break;
-            }
+        String? key;
+        for (final item in _staged.entries) {
+          if (identical(item.value.capture, entry)) {
+            key = item.key;
+            break;
           }
-          if (key == null) return;
-          _captured.remove(key);
-          _selected.remove(key);
-        });
+        }
+        if (key == null) return;
+        setState(() => _staged.remove(key));
+        unawaited(_persistStaged());
       },
       onReloadProjects: () =>
           TmProjectLocationNotifyService.reloadInProgressProjects(ref),
@@ -470,8 +574,8 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     if (!confirmed || !mounted) return;
 
     final remaining = [
-      for (final row in _people(day))
-        if (_key(row) != null && _selected.contains(_key(row))) row,
+      for (final entry in chosen)
+        if (_staged.containsKey(entry.key)) entry,
     ];
     if (remaining.isEmpty) return;
 
@@ -524,21 +628,22 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       final client = ref.read(timesheetApiClientProvider);
       for (var i = 0; i < remaining.length; i++) {
         if (!mounted) return;
-        final row = remaining[i];
-        final id = row.employeeId!;
-        final key = _key(row)!;
+        final entry = remaining[i];
+        final id = entry.employeeId;
         progress.value = 'Submitting ${i + 1}/${remaining.length}';
-        final capture = _captured[key];
+        final capture = entry.capture;
         final DateTime rowStart;
         final DateTime rowEnd;
-        if (_usesBusTimes(row)) {
-          rowStart = _parseBus(row.busIn)!;
-          rowEnd = _parseBus(row.busOut)!;
+        if (entry.isBus &&
+            _parseBus(entry.busIn) != null &&
+            _parseBus(entry.busOut) != null) {
+          rowStart = _parseBus(entry.busIn)!;
+          rowEnd = _parseBus(entry.busOut)!;
         } else if (capture != null) {
           rowStart = start;
           rowEnd = end;
         } else {
-          failName = _labourName(row);
+          failName = _nameOf(entry.name);
           failMessage = 'No times for this labour';
           break;
         }
@@ -550,8 +655,8 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
             projectId: selectedProject.id,
             taskId: taskId,
             employeeIds: [id],
-            employeeName: _labourName(row),
-            date: _workDate(row),
+            employeeName: _nameOf(entry.name),
+            date: _workDate(entry.date),
             dateTime: rowStart,
             dateTimeEnd: rowEnd,
             breakTimeHours: breakHours,
@@ -570,18 +675,17 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
           ),
         );
         if (!result.success) {
-          failName = _labourName(row);
+          failName = _nameOf(entry.name);
           final message = (result.message ?? '').trim();
           failMessage = message.isEmpty ? 'Submission failed' : message;
           break;
         }
         submittedAny = true;
+        // Only a successful submit clears the entry from the saved list.
+        _staged.remove(entry.key);
+        await _persistStaged();
         if (!mounted) return;
-        setState(() {
-          _localSubmitted.add(key);
-          _selected.remove(key);
-          _captured.remove(key);
-        });
+        setState(() => _localSubmitted.add(entry.key));
       }
     } finally {
       if (dialogRoute.isActive && mounted) {
@@ -596,6 +700,15 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     }
     if (!mounted || failName == null) return;
     await _showStopped(failName, failMessage ?? 'Submission failed');
+  }
+
+  List<BusStagedEntry> _stagedSorted() {
+    return _staged.values.toList()
+      ..sort((a, b) {
+        final byDate = a.date.compareTo(b.date);
+        if (byDate != 0) return byDate;
+        return a.name.compareTo(b.name);
+      });
   }
 
   Future<void> _showStopped(String name, String message) {
@@ -618,24 +731,32 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
   Widget build(BuildContext context) {
     final bucketsAsync = ref.watch(timesheetProjectBucketsProvider);
     _watchSite(bucketsAsync);
+    ref.listen<AsyncValue<BusAttendanceDay>>(
+      busAttendanceRangeProvider(_range),
+      (prev, next) => next.whenData(_reconcile),
+    );
     final dayAsync = ref.watch(busAttendanceRangeProvider(_range));
+    final day = dayAsync.asData?.value;
+    final showSubmit = _activeTab == _BusTab.toSubmit && _staged.isNotEmpty;
 
     return TmScaffold(
       glassTitle: 'Bus Attendance',
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      bottomNavigationBar:
-          _selected.isEmpty || !_submitAllowed(dayAsync.asData?.value)
-              ? null
-              : SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    child: _BusSubmitButton(
-                      count: _selected.length,
-                      busy: _submitting,
-                      onPressed: _submit,
-                    ),
-                  ),
+      bottomNavigationBar: !showSubmit
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: _BusSubmitButton(
+                  count: _staged.length,
+                  busy: _submitting,
+                  blockedReason: day == null
+                      ? 'Loading bus data…'
+                      : day.submitBlockedReason,
+                  onPressed: _submit,
                 ),
+              ),
+            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -652,51 +773,59 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
             onDebouncedChanged: (value) => setState(() => _query = value),
           ),
           const SizedBox(height: 8),
-          _tabBar(dayAsync.asData?.value),
+          _tabBar(day),
           Expanded(
               child: dayAsync.when(
-            loading: () => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    'Loading bus data…',
-                    textAlign: TextAlign.center,
-                    style: TimesheetModuleTypography.caption().copyWith(
-                      color: TimesheetModuleColors.warmMuted,
+            loading: () => _withoutData(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'Loading bus data…',
+                      textAlign: TextAlign.center,
+                      style: TimesheetModuleTypography.caption().copyWith(
+                        color: TimesheetModuleColors.warmMuted,
+                      ),
                     ),
                   ),
-                ),
-                const Expanded(
-                  child: TimesheetLoadingState(
-                    style: TimesheetLoadingStyle.list,
+                  const Expanded(
+                    child: TimesheetLoadingState(
+                      style: TimesheetLoadingStyle.list,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            error: (_, __) => _scrollFill(
-              onRefresh: _refresh,
-              child: TimesheetErrorState(
-                message: 'Could not load bus attendance',
-                onRetry: _refresh,
+            error: (_, __) => _withoutData(
+              _scrollFill(
+                onRefresh: _refresh,
+                child: TimesheetErrorState(
+                  message: 'Could not load bus attendance',
+                  onRetry: _refresh,
+                ),
               ),
             ),
             data: (day) {
               if (day.disabled) {
-                return _scrollFill(
-                  onRefresh: _refresh,
-                  child: const TimesheetEmptyState(
-                    message: 'Bus attendance is turned off',
+                return _withoutData(
+                  _scrollFill(
+                    onRefresh: _refresh,
+                    child: const TimesheetEmptyState(
+                      message: 'Bus attendance is turned off',
+                    ),
                   ),
                 );
               }
               if (day.hasError) {
-                return _scrollFill(
-                  onRefresh: _refresh,
-                  child: TimesheetErrorState(
-                    message: _errorMessage(day),
-                    onRetry: _refresh,
+                return _withoutData(
+                  _scrollFill(
+                    onRefresh: _refresh,
+                    child: TimesheetErrorState(
+                      message: _errorMessage(day),
+                      onRetry: _refresh,
+                    ),
                   ),
                 );
               }
@@ -738,6 +867,14 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     );
   }
 
+  /// The saved To Submit list stays visible even when bus data did not load.
+  Widget _withoutData(Widget fallback) {
+    if (_activeTab == _BusTab.toSubmit && _staged.isNotEmpty) {
+      return _list(null, _BusTab.toSubmit);
+    }
+    return fallback;
+  }
+
   List<BusAttendanceRow> _people(BusAttendanceDay? day) {
     if (day == null) return const [];
     return [...day.labours, ...day.notInTeam];
@@ -749,6 +886,18 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     final missing = labours.where((row) => _onTab(row, _BusTab.missing)).length;
     final submitted =
         labours.where((row) => _onTab(row, _BusTab.submitted)).length;
+    final counts = {
+      _BusTab.bus: bus,
+      _BusTab.missing: missing,
+      _BusTab.toSubmit: _staged.length,
+      _BusTab.submitted: submitted,
+    };
+    final labels = {
+      _BusTab.bus: 'Bus',
+      _BusTab.missing: 'Missing',
+      _BusTab.toSubmit: 'To Submit',
+      _BusTab.submitted: 'Submitted',
+    };
     final active = _activeTab;
     final activeTone = _tabTone(active);
     return Stack(
@@ -784,24 +933,12 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
           splashFactory: NoSplash.splashFactory,
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
           tabs: [
-            _statusTab(
-              label: 'Bus ($bus)',
-              icon: PhosphorIcons.bus(),
-              tone: _tabTone(_BusTab.bus),
-              selected: active == _BusTab.bus,
-            ),
-            _statusTab(
-              label: 'Missing ($missing)',
-              icon: PhosphorIcons.warningCircle(),
-              tone: _tabTone(_BusTab.missing),
-              selected: active == _BusTab.missing,
-            ),
-            _statusTab(
-              label: 'Submitted ($submitted)',
-              icon: PhosphorIcons.checkCircle(),
-              tone: _tabTone(_BusTab.submitted),
-              selected: active == _BusTab.submitted,
-            ),
+            for (final tab in _BusTab.values)
+              _statusTab(
+                label: '${labels[tab]} (${counts[tab]})',
+                tone: _tabTone(tab),
+                selected: active == tab,
+              ),
           ],
         ),
       ],
@@ -818,6 +955,10 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
           Color(0xFFDC2626),
           Color(0xFFFEE2E2),
         ),
+      _BusTab.toSubmit => const _TabTone(
+          Color(0xFF2563EB),
+          Color(0xFFDBEAFE),
+        ),
       _BusTab.submitted => const _TabTone(
           Color(0xFF64748B),
           Color(0xFFF1F5F9),
@@ -827,7 +968,6 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   Widget _statusTab({
     required String label,
-    required IconData icon,
     required _TabTone tone,
     required bool selected,
   }) {
@@ -836,38 +976,34 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         : Color.lerp(TimesheetModuleColors.warmMuted, tone.color, 0.28)!;
     return Tab(
       height: 40,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.fade,
-            style: TimesheetModuleTypography.caption().copyWith(
-              color: color,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: TimesheetModuleTypography.caption().copyWith(
+            color: color,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
-        ],
+        ),
       ),
     );
   }
 
+  /// "Move all ready to To Submit", on the Bus tab only.
   Widget _resultLine(BusAttendanceDay day) {
-    final visible = _visible(_people(day), _activeTab);
-    final showSelect = _submitAllowed(day) &&
-        _activeTab != _BusTab.submitted &&
-        visible.any(_ready);
-    if (!showSelect) return const SizedBox(height: 4);
+    if (_activeTab != _BusTab.bus) return const SizedBox(height: 4);
+    final visible = _visible(_people(day), _BusTab.bus);
+    if (!visible.any((row) => _canStage(row, day))) {
+      return const SizedBox(height: 4);
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Align(
         alignment: Alignment.centerRight,
         child: TextButton(
-          onPressed: () => _selectAllReady(visible),
+          onPressed: () => _moveAllReady(day, visible),
           style: TextButton.styleFrom(
             foregroundColor: TimesheetModuleColors.accent,
             visualDensity: VisualDensity.compact,
@@ -876,7 +1012,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           child: Text(
-            'Select all ready',
+            'Move all ready to To Submit',
             style: TimesheetModuleTypography.caption().copyWith(
               color: TimesheetModuleColors.accent,
               fontWeight: FontWeight.w600,
@@ -892,13 +1028,13 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     return switch (tab) {
       _BusTab.bus => 'No one on the bus for these dates',
       _BusTab.missing => 'No missing records',
+      _BusTab.toSubmit => 'Nothing waiting to submit',
       _BusTab.submitted => 'Nothing submitted for these dates',
     };
   }
 
-  Widget _list(BusAttendanceDay day, _BusTab tab) {
+  Widget _list(BusAttendanceDay? day, _BusTab tab) {
     final visible = _visible(_people(day), tab);
-    final allowed = _submitAllowed(day);
 
     return RefreshIndicator(
       color: TimesheetModuleColors.accent,
@@ -929,14 +1065,15 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         ),
         itemBuilder: (context, index) {
           final row = visible[index];
-          final showDate = tab == _BusTab.missing &&
+          final grouped = tab == _BusTab.missing || tab == _BusTab.toSubmit;
+          final showDate = grouped &&
               (index == 0 || _rowYmd(visible[index - 1]) != _rowYmd(row));
-          if (!showDate) return _card(row, allowed);
+          if (!showDate) return _card(row, tab, day);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _DayHeader(label: _dayLabel(row)),
-              _card(row, allowed),
+              _DayHeader(label: _dayLabelOf(_rowYmd(row))),
+              _card(row, tab, day),
             ],
           );
         },
@@ -944,45 +1081,53 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     );
   }
 
-  Widget _card(BusAttendanceRow row, bool canSubmit) {
+  Widget _card(BusAttendanceRow row, _BusTab tab, BusAttendanceDay? day) {
     final key = _key(row);
+    final entry = tab == _BusTab.toSubmit && key != null ? _staged[key] : null;
     final submitted = _submitted(row);
-    final ready = _ready(row);
-    final showCamera = key != null &&
+    final canStage = tab == _BusTab.bus && _canStage(row, day);
+    final showCamera = tab == _BusTab.missing &&
+        key != null &&
         !row.unknown &&
         !submitted &&
-        _withinSubmitWindow(row) &&
+        _withinSubmitWindow(_rowYmd(row)) &&
         !row.isComplete &&
-        row.status != 'missing_out' &&
-        !_captured.containsKey(key);
-    final action = submitted
-        ? const _SubmittedChip()
-        : ready
-            ? const _LiveTick()
-            : row.status == 'missing_out'
-                ? const _WaitingOutChip()
-                : showCamera
-                    ? _BusCameraButton(onTap: () => _capture(row))
-                    : null;
+        row.status != 'missing_out';
+
+    final Widget? action;
+    if (entry != null) {
+      action = _StagedActions(
+        entry: entry,
+        busy: _submitting,
+        onRemove: () => _removeStaged(entry.key),
+      );
+    } else if (submitted) {
+      action = const _SubmittedChip();
+    } else if (canStage) {
+      action = _ToSubmitButton(onTap: () => _moveToSubmit(row));
+    } else if (row.isComplete && _withinSubmitWindow(_rowYmd(row))) {
+      action = const _LiveTick();
+    } else if (row.status == 'missing_out') {
+      action = const _WaitingOutChip();
+    } else if (showCamera) {
+      action = _BusCameraButton(onTap: () => _capture(row));
+    } else {
+      action = null;
+    }
     final membership = row.unknown
         ? const _MembershipChip(label: 'Not in Odoo')
         : row.inTeam
             ? null
             : const _MembershipChip(label: 'Not in team');
-    return TmTimesheetEntryRow(
+    final capturedAt = entry?.capture?.capturedAt;
+    final card = TmTimesheetEntryRow(
       homeLight: true,
       dimmed: submitted,
       showBreak: false,
-      startLabel: _clock(row.busIn),
+      startLabel: capturedAt != null
+          ? DateFormat('HH:mm').format(capturedAt)
+          : _clock(row.busIn),
       subtitle: row.empId,
-      leading: canSubmit && ready && key != null
-          ? Checkbox(
-              value: _selected.contains(key),
-              activeColor: TimesheetModuleColors.accent,
-              visualDensity: VisualDensity.compact,
-              onChanged: (value) => _toggle(key, value ?? false),
-            )
-          : null,
       trailing: membership == null && action == null
           ? null
           : Column(
@@ -1002,7 +1147,35 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         'unit_amount': row.hours,
       },
     );
+    final leaving = key != null && _leaving.contains(key);
+    // To Submit cards slide back to the left, Bus/Missing cards slide right.
+    final dx = tab == _BusTab.toSubmit ? -0.3 : 0.3;
+    return AnimatedSlide(
+      offset: leaving ? Offset(dx, 0) : Offset.zero,
+      duration: _moveDuration,
+      curve: Curves.easeIn,
+      child: AnimatedOpacity(
+        opacity: leaving ? 0 : 1,
+        duration: _moveDuration,
+        child: card,
+      ),
+    );
   }
+}
+
+DateTime? _dateFromYmd(String ymd) {
+  final parts = ymd.split('-');
+  if (parts.length < 3) return null;
+  final year = int.tryParse(parts[0]);
+  final month = int.tryParse(parts[1]);
+  final day = int.tryParse(parts[2]);
+  if (year == null || month == null || day == null) return null;
+  return DateTime(year, month, day);
+}
+
+String _nameOf(String name) {
+  final trimmed = name.trim();
+  return trimmed.isEmpty ? 'Unknown' : trimmed;
 }
 
 String _ymd(DateTime value) {
@@ -1016,8 +1189,6 @@ String _displayName(BusAttendanceRow row) {
   final name = row.name.trim();
   return name.isEmpty ? 'Unknown' : name;
 }
-
-String _labourName(BusAttendanceRow row) => _displayName(row);
 
 DateTime? _parseBus(String? raw) {
   if (raw == null) return null;
@@ -1255,25 +1426,31 @@ class _BusSubmitButton extends StatelessWidget {
     required this.count,
     required this.busy,
     required this.onPressed,
+    this.blockedReason,
   });
 
   final int count;
   final bool busy;
   final VoidCallback onPressed;
 
+  /// When set, the button is off and this says why.
+  final String? blockedReason;
+
   @override
   Widget build(BuildContext context) {
+    final blocked = blockedReason != null;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: busy ? null : onPressed,
+        onTap: busy || blocked ? null : onPressed,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            gradient: TimesheetModuleColors.warmButtonGradient,
+            gradient: blocked ? null : TimesheetModuleColors.warmButtonGradient,
+            color: blocked ? const Color(0xFF94A3B8) : null,
             borderRadius: BorderRadius.circular(14),
-            boxShadow: TimesheetModuleShadows.cardShadow,
+            boxShadow: blocked ? null : TimesheetModuleShadows.cardShadow,
           ),
           child: Row(
             children: [
@@ -1304,18 +1481,117 @@ class _BusSubmitButton extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  'Submit & Confirm ($count)',
-                  style: TimesheetModuleTypography.cardTitle().copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Submit & Confirm ($count)',
+                      style: TimesheetModuleTypography.cardTitle().copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (blockedReason != null)
+                      Text(
+                        blockedReason!,
+                        style: TimesheetModuleTypography.caption().copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Small green button on a Bus card that moves the labour to To Submit.
+class _ToSubmitButton extends StatelessWidget {
+  const _ToSubmitButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF16A34A);
+    return Material(
+      color: green.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Text(
+            'To Submit',
+            style: TimesheetModuleTypography.caption().copyWith(
+              color: green,
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Chips and the "Remove" (undo) button on a To Submit card.
+class _StagedActions extends StatelessWidget {
+  const _StagedActions({
+    required this.entry,
+    required this.busy,
+    required this.onRemove,
+  });
+
+  final BusStagedEntry entry;
+  final bool busy;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (entry.isCamera || entry.updated)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              alignment: WrapAlignment.end,
+              children: [
+                if (entry.isCamera) const _MembershipChip(label: 'Camera'),
+                if (entry.updated) const _MembershipChip(label: 'Updated'),
+              ],
+            ),
+          ),
+        TextButton(
+          onPressed: busy ? null : onRemove,
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFFDC2626),
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(
+            'Remove',
+            style: TimesheetModuleTypography.caption().copyWith(
+              color: busy ? const Color(0xFF94A3B8) : const Color(0xFFDC2626),
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
