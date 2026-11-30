@@ -94,7 +94,7 @@ class BusAttendanceDay {
     this.labours = const [],
     this.notInTeam = const [],
     this.truncated = false,
-    this.submitEnabled = false,
+    this.submitEnabled = true,
     this.disabled = false,
     this.errorCode,
     this.errorMessage,
@@ -109,8 +109,9 @@ class BusAttendanceDay {
   /// missing days. Missing from an older server means complete.
   final bool truncated;
 
-  /// Server switch for submitting from bus data. Missing from an older
-  /// server means off, so the screen stays view-only.
+  /// Server switch for submitting from bus data. On by default: a server
+  /// that does not send the field (older build) still allows submit, and only
+  /// an explicit `false` makes the screen view-only.
   final bool submitEnabled;
   final bool disabled;
   final String? errorCode;
@@ -145,9 +146,17 @@ class BusAttendanceDay {
       labours: _rows(json['labours']),
       notInTeam: _rows(json['not_in_team'], inTeam: false),
       truncated: tmBoolFromJson(json['truncated']),
-      submitEnabled: tmBoolFromJson(json['submit_enabled']),
+      submitEnabled: _enabledOrDefault(json['submit_enabled']),
     );
   }
+}
+
+/// Missing or blank means on; only an explicit false-like value turns it off.
+bool _enabledOrDefault(Object? value) {
+  if (value == null) return true;
+  final raw = value.toString().trim().toLowerCase();
+  if (raw.isEmpty) return true;
+  return !(raw == 'false' || raw == '0' || raw == 'no' || raw == 'off');
 }
 
 List<BusAttendanceRow> _rows(Object? raw, {bool inTeam = true}) {

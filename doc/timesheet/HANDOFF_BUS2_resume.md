@@ -67,7 +67,7 @@ System parameters (Settings → Technical → System Parameters; UI clears cache
 | `elrace.bus_att.timeout_s` | 15 | |
 | `elrace.bus_att.base_url` | attendance.elrace.com/api-management/api/v1 | |
 | `elrace.bus_att.enabled` | False | currently ignored by code (D1 deferred, no `check_only`) |
-| `elrace.bus_att.submit_enabled` | False | noupdate. Returned as `submit_enabled`. False = the app is view-only. Set True only after the site arrival/departure data is in (Phase 3). |
+| `elrace.bus_att.submit_enabled` | True | noupdate. Returned as `submit_enabled`. **On by default for everyone (30 Nov decision).** Set False to make the app view-only. A missing or blank value counts as True. |
 | `elrace.timesheet_capture_location_required` | True | False = nobody needs the site gate |
 Employee switch: `x_ts_skip_location_check` (Mobile Employee Config). Column on `hr_employee` must be pre-created with
 `SET lock_timeout='3s'; ALTER TABLE hr_employee ADD COLUMN IF NOT EXISTS x_ts_skip_location_check boolean;` before `-u emp_mobile_conf`.
@@ -93,7 +93,7 @@ Print Timesheet: always prints REAL timesheets (shadow branch removed on the bac
 | # | Item | Status / proposal |
 |---|---|---|
 | D1 | Bus endpoint flag removed (always on) | **Deferred.** The home Bus box stays always visible. `submit_enabled` (below) controls submit instead. |
-| D2 | Site arrival / site departure from the bus team (Option A) | **Blocking production submit.** Needed per labour per day: time arrived at site and time left site only (no accommodation punches, no site name). Then hours = OUT - IN and set `submit_enabled` True. Bus team has not confirmed a date. |
+| D2 | Site arrival / site departure from the bus team (Option A) | **Pending, but no longer blocks submit (owner decision 30 Nov: submit on by default).** Risk: until it arrives, bus In/Out can include accommodation punches, so hours can be too high. Needed per labour per day: time arrived at site and time left site only (no accommodation punches, no site name). Then hours = OUT - IN. Kill switch: `submit_enabled` = False. |
 | D3 | Camera labours get confirm-sheet times (manual-ish) | Accepted for now (same as today's capture). Revisit if "camera in + camera out" is required. |
 | D4 | Bus data gaps (21, 24 Nov) | Bus team verifying. |
 | D5 | Friendly iOS/Android location errors (kCLErrorDomain error 1 = permission denied) on check-in map | **Done** on the branch (check-in controller only, `LocationRepo` unchanged): plain messages + "Open Settings", retry on resume. Device test still needed. |
@@ -103,7 +103,7 @@ Print Timesheet: always prints REAL timesheets (shadow branch removed on the bac
 ### 5a. Behaviour added 30 Nov (on the branch)
 - **Range:** Bus Attendance date range is at most 7 days (default today). While loading it shows "Loading bus data…".
 - **`truncated`** (backend, true when `max_pages` was hit): the app shows a warning banner and **submit is off for that range**.
-- **`submit_enabled`** (backend param, default False): when false the screen is **view-only**: no checkboxes, no "Select all ready", no "Submit & Confirm", banner "Viewing only — submit opens after site arrival data". Cards, tabs and the camera stay. A server without the field counts as false.
+- **`submit_enabled`** (backend param, **default True**): when an explicit false the screen is **view-only**: no checkboxes, no "Select all ready", no "Submit & Confirm", banner "Viewing only — submit opens after site arrival data". Cards, tabs and the camera stay. A server without the field counts as true (same as before this switch existed).
 - **Missing tab:** unchanged. A team member with no bus record keeps the camera button (this replaces the older "mark absent" idea).
 - **Camera labours** still use the confirm-sheet times (D3).
 - Bus API facts from the 30 Nov probe (foreman 2264): page size max 100 (101 returns 400); `from`/`to` as UTC `Z` equals `+04:00`; naive or date-only values return 400; a request without `foremanCode` returns 200 with data (our endpoint blocks an empty file ID before any call); `sourceFreshAt` was ~25 min behind.

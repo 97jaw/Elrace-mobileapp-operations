@@ -15,24 +15,41 @@ void main() {
       expect(day.submitEnabled, isTrue);
     });
 
-    test('an older server without the fields is complete and view-only', () {
+    test('an older server without the fields is complete and submit is on', () {
       final day = BusAttendanceDay.fromJson({
         'date': '2026-11-25',
         'labours': const [],
       });
       expect(day.truncated, isFalse);
-      expect(day.submitEnabled, isFalse);
+      expect(day.submitEnabled, isTrue);
+      expect(day.canSubmit, isTrue);
     });
 
-    test('false, null and odd values stay off', () {
+    test('only an explicit false turns submit off', () {
+      for (final raw in <Object?>[false, 'false', 'False', 0, '0', 'off']) {
+        final day = BusAttendanceDay.fromJson({
+          'date': '2026-11-25',
+          'submit_enabled': raw,
+        });
+        expect(day.submitEnabled, isFalse, reason: '$raw');
+        expect(day.canSubmit, isFalse, reason: '$raw');
+      }
+      for (final raw in <Object?>[true, 'true', 1, null, '']) {
+        final day = BusAttendanceDay.fromJson({
+          'date': '2026-11-25',
+          'submit_enabled': raw,
+        });
+        expect(day.submitEnabled, isTrue, reason: '$raw');
+      }
+    });
+
+    test('truncated only counts when the server says so', () {
       for (final raw in <Object?>[false, null, 'false', 0, '']) {
         final day = BusAttendanceDay.fromJson({
           'date': '2026-11-25',
           'truncated': raw,
-          'submit_enabled': raw,
         });
         expect(day.truncated, isFalse, reason: '$raw');
-        expect(day.submitEnabled, isFalse, reason: '$raw');
       }
     });
 
@@ -51,11 +68,10 @@ void main() {
 
     test('error and disabled days never allow submit', () {
       final day = DateTime(2026, 11, 25);
-      expect(BusAttendanceDay.disabled(day).submitEnabled, isFalse);
       expect(BusAttendanceDay.disabled(day).canSubmit, isFalse);
       expect(
         BusAttendanceDay.error(date: day, code: 'BUS_ERROR', message: 'x')
-            .submitEnabled,
+            .canSubmit,
         isFalse,
       );
     });
