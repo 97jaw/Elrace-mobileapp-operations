@@ -36,9 +36,23 @@ void main() {
       }
     });
 
+    test('canSubmit needs submit_enabled and a complete range', () {
+      BusAttendanceDay day({bool truncated = false, bool enabled = true}) =>
+          BusAttendanceDay(
+            date: '2026-11-25',
+            truncated: truncated,
+            submitEnabled: enabled,
+          );
+      expect(day().canSubmit, isTrue);
+      expect(day(enabled: false).canSubmit, isFalse);
+      expect(day(truncated: true).canSubmit, isFalse);
+      expect(day(truncated: true, enabled: false).canSubmit, isFalse);
+    });
+
     test('error and disabled days never allow submit', () {
       final day = DateTime(2026, 11, 25);
       expect(BusAttendanceDay.disabled(day).submitEnabled, isFalse);
+      expect(BusAttendanceDay.disabled(day).canSubmit, isFalse);
       expect(
         BusAttendanceDay.error(date: day, code: 'BUS_ERROR', message: 'x')
             .submitEnabled,

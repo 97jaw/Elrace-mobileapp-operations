@@ -94,9 +94,9 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   _BusTab get _activeTab => _BusTab.values[_tabs.index];
 
-  /// Ticking and submitting need a complete, healthy answer for the range.
-  bool _submitAllowed(BusAttendanceDay? day) =>
-      day != null && !day.disabled && !day.hasError && !day.truncated;
+  /// Ticking and submitting need a complete, healthy answer for the range
+  /// and the server switch (`submit_enabled`) turned on.
+  bool _submitAllowed(BusAttendanceDay? day) => day?.canSubmit ?? false;
 
   BusAttendanceQuery get _range => BusAttendanceQuery(_from, _to);
 
@@ -702,6 +702,14 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (!day.submitEnabled)
+                    const _BusNotice(
+                      icon: Icons.visibility_outlined,
+                      text: 'Viewing only — submit opens after site arrival '
+                          'data',
+                      color: Color(0xFF475569),
+                      background: Color(0xFFF1F5F9),
+                    ),
                   if (day.truncated)
                     const _BusNotice(
                       icon: Icons.warning_amber_rounded,

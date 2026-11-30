@@ -118,6 +118,10 @@ class BusAttendanceDay {
 
   bool get hasError => (errorCode ?? '').isNotEmpty;
 
+  /// Ticking and submitting need a complete, healthy answer for the range
+  /// and the server switch turned on.
+  bool get canSubmit => !disabled && !hasError && !truncated && submitEnabled;
+
   factory BusAttendanceDay.disabled(DateTime date) {
     return BusAttendanceDay(date: _ymd(date), disabled: true);
   }
