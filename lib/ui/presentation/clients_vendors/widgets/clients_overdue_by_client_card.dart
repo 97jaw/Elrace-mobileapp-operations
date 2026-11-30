@@ -241,14 +241,17 @@ class _ClientsOverdueByClientCardState
 
 /// Bar rows, or a donut with its legend, for [items]. Used by the compact card
 /// (top N + Others) and the expanded sheet (every client).
-class _ChartBody extends StatelessWidget {
+///
+/// In pie mode a tapped donut segment highlights its row and scrolls it into
+/// view; tapping the same segment again clears it (one at a time).
+class _ChartBody extends StatefulWidget {
   const _ChartBody({
     required this.mode,
     required this.items,
     required this.totalOverdue,
     required this.onClientTap,
-    this.donutRadius = 38,
-    this.donutCenterRadius = 64,
+    this.donutRadius = 48,
+    this.donutCenterRadius = 58,
   });
 
   final _ChartMode mode;
@@ -259,28 +262,70 @@ class _ChartBody extends StatelessWidget {
   final double donutCenterRadius;
 
   @override
+  State<_ChartBody> createState() => _ChartBodyState();
+}
+
+class _ChartBodyState extends State<_ChartBody> {
+  int? _selected;
+  List<GlobalKey> _rowKeys = const [];
+
+  @override
+  void didUpdateWidget(covariant _ChartBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode != widget.mode || oldWidget.items != widget.items) {
+      _selected = null;
+    }
+  }
+
+  void _onSegmentTap(int index) {
+    final deselect = _selected == index;
+    setState(() => _selected = deselect ? null : index);
+    if (deselect) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || index >= _rowKeys.length) return;
+      final rowContext = _rowKeys[index].currentContext;
+      if (rowContext == null) return;
+      Scrollable.ensureVisible(
+        rowContext,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final items = widget.items;
+    if (_rowKeys.length != items.length) {
+      _rowKeys = List.generate(items.length, (_) => GlobalKey());
+    }
+    final isBar = widget.mode == _ChartMode.bar;
     final max = items.fold<double>(0, (m, e) => e.amount > m ? e.amount : m);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (mode == _ChartMode.pie) ...[
+        if (!isBar) ...[
           _Donut(
             items: items,
-            totalOverdue: totalOverdue,
-            sectionRadius: donutRadius,
-            centerRadius: donutCenterRadius,
+            totalOverdue: widget.totalOverdue,
+            sectionRadius: widget.donutRadius,
+            centerRadius: widget.donutCenterRadius,
+            selectedIndex: _selected,
+            onSegmentTap: _onSegmentTap,
           ),
           const SizedBox(height: 10),
         ],
         for (var i = 0; i < items.length; i++)
           _ClientRow(
+            key: _rowKeys[i],
             item: items[i],
             color: _rankColor(items[i], i),
-            barFraction: mode == _ChartMode.bar && max > 0
-                ? items[i].amount / max
-                : null,
-            onTap: items[i].isOthers ? null : () => onClientTap(items[i]),
+            barFraction: isBar && max > 0 ? items[i].amount / max : null,
+            selected: !isBar && _selected == i,
+            onTap: items[i].isOthers
+                ? null
+                : () => widget.onClientTap(items[i]),
           ),
       ],
     );
@@ -293,16 +338,23 @@ class _Donut extends StatelessWidget {
     required this.totalOverdue,
     required this.sectionRadius,
     required this.centerRadius,
+    required this.selectedIndex,
+    required this.onSegmentTap,
   });
 
   final List<ClientOverdueShare> items;
   final double totalOverdue;
   final double sectionRadius;
   final double centerRadius;
+  final int? selectedIndex;
+  final ValueChanged<int> onSegmentTap;
+
+  /// The selected segment grows by this much, so the chart box leaves room.
+  static const _selectedGrow = 8.0;
 
   @override
   Widget build(BuildContext context) {
-    final side = (sectionRadius + centerRadius) * 2;
+    final side = (sectionRadius + _selectedGrow + centerRadius) * 2;
     return SizedBox(
       height: side,
       child: Stack(
@@ -313,14 +365,28 @@ class _Donut extends StatelessWidget {
               sectionsSpace: 2,
               centerSpaceRadius: centerRadius,
               startDegreeOffset: -90,
-              pieTouchData: PieTouchData(enabled: false),
+              pieTouchData: PieTouchData(
+                touchCallback: (event, response) {
+                  if (event is! FlTapUpEvent) return;
+                  final index = response?.touchedSection?.touchedSectionIndex;
+                  if (index == null || index < 0 || index >= items.length) {
+                    return;
+                  }
+                  onSegmentTap(index);
+                },
+              ),
               borderData: FlBorderData(show: false),
               sections: [
                 for (var i = 0; i < items.length; i++)
                   PieChartSectionData(
                     value: items[i].amount,
                     color: _rankColor(items[i], i),
-                    radius: sectionRadius,
+                    radius: selectedIndex == i
+                        ? sectionRadius + _selectedGrow
+                        : sectionRadius,
+                    borderSide: selectedIndex == i
+                        ? const BorderSide(color: Colors.white, width: 2)
+                        : BorderSide.none,
                     showTitle: items[i].percent >= 6,
                     title: items[i].percentLabel,
                     titleStyle: GoogleFonts.poppins(
@@ -333,7 +399,7 @@ class _Donut extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: centerRadius * 1.5,
+            width: centerRadius * 1.6,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -371,27 +437,49 @@ class _Donut extends StatelessWidget {
 /// the bar (bar chart); without it a colour dot is shown (donut legend).
 class _ClientRow extends StatelessWidget {
   const _ClientRow({
+    super.key,
     required this.item,
     required this.color,
     this.barFraction,
+    this.selected = false,
     this.onTap,
   });
 
   final ClientOverdueShare item;
   final Color color;
   final double? barFraction;
+
+  /// Donut legend: highlighted when its segment is tapped.
+  final bool selected;
   final VoidCallback? onTap;
+
+  /// Bar rows get a larger logo and a thicker bar than the donut legend rows.
+  static const _barLogoSize = 44.0;
+  static const _legendLogoSize = 32.0;
+  static const _barHeight = 20.0;
 
   @override
   Widget build(BuildContext context) {
     final fraction = barFraction;
+    final logoSize = fraction == null ? _legendLogoSize : _barLogoSize;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected
+                ? Colors.white.withValues(alpha: 0.14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? color : Colors.transparent,
+              width: 1.2,
+            ),
+          ),
           child: Row(
             children: [
               if (fraction == null) ...[
@@ -403,11 +491,11 @@ class _ClientRow extends StatelessWidget {
                 const SizedBox(width: 8),
               ],
               item.isOthers
-                  ? const _OthersAvatar(size: 32)
+                  ? _OthersAvatar(size: logoSize)
                   : ClientsPartnerAvatar(
                       imageUrl: item.logo,
                       name: item.name,
-                      size: 32,
+                      size: logoSize,
                     ),
               const SizedBox(width: 10),
               Expanded(
@@ -444,20 +532,23 @@ class _ClientRow extends StatelessWidget {
                       Row(
                         children: [
                           Expanded(
+                            // Square ends; the track fades out left to right.
                             child: Container(
-                              height: 10,
+                              height: _barHeight,
                               alignment: Alignment.centerLeft,
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.07),
-                                borderRadius: BorderRadius.circular(6),
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Colors.white.withValues(alpha: 0.16),
+                                    Colors.white.withValues(alpha: 0.04),
+                                  ],
+                                ),
                               ),
                               child: FractionallySizedBox(
                                 widthFactor: fraction.clamp(0.03, 1.0),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: color,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
+                                child: ColoredBox(
+                                  color: color,
+                                  child: const SizedBox.expand(),
                                 ),
                               ),
                             ),
@@ -726,8 +817,8 @@ class _OverdueByClientSheetState extends State<_OverdueByClientSheet> {
                       items: data.allItems,
                       totalOverdue: data.totalOverdue,
                       onClientTap: widget.onClientTap,
-                      donutRadius: 52,
-                      donutCenterRadius: 74,
+                      donutRadius: 62,
+                      donutCenterRadius: 68,
                     ),
                   ],
                 ),

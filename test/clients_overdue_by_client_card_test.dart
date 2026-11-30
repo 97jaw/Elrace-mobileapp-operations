@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:el_race/core/clients_vendors/clients_vendors_route_names.dart';
 import 'package:el_race/ui/presentation/clients_vendors/data/clients_dashboard_repository.dart';
 import 'package:el_race/ui/presentation/clients_vendors/widgets/clients_overdue_by_client_card.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -150,6 +151,71 @@ void main() {
     expect(find.text('Overdue by Client · 2026'), findsOneWidget);
     expect(find.text('4 clients · AED 10,000'), findsOneWidget);
     expect(find.text('Civil Defense'), findsOneWidget);
+    expect(find.text('Al Ain Club'), findsOneWidget);
+  });
+
+  testWidgets('tapping a donut segment highlights one row; tap again clears',
+      (tester) async {
+    final repo = _FakeRepo();
+    await tester.pumpWidget(_Host(repo: repo));
+    repo.completers.single.complete(_data(2026));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Pie chart'));
+    await tester.pumpAndSettle();
+
+    bool highlighted(String name) {
+      final box = tester.widget<AnimatedContainer>(
+        find
+            .ancestor(
+              of: find.text(name),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      final deco = box.decoration! as BoxDecoration;
+      return deco.color != Colors.transparent;
+    }
+
+    expect(highlighted('Abu Dhabi Police'), isFalse);
+
+    // Ring mid-radius = centre hole (58) + half the ring (24).
+    final centre = tester.getCenter(find.byType(PieChart));
+    final right = centre + const Offset(82, 0); // inside the 60% segment
+    final left = centre - const Offset(82, 0); // inside the 30% segment
+
+    await tester.tapAt(right);
+    await tester.pumpAndSettle();
+    expect(highlighted('Abu Dhabi Police'), isTrue);
+    expect(highlighted('SEHA'), isFalse);
+
+    await tester.tapAt(left); // another segment: only one at a time
+    await tester.pumpAndSettle();
+    expect(highlighted('Abu Dhabi Police'), isFalse);
+    expect(highlighted('SEHA'), isTrue);
+
+    await tester.tapAt(left); // same segment again clears
+    await tester.pumpAndSettle();
+    expect(highlighted('SEHA'), isFalse);
+  });
+
+  testWidgets('expand has no Others bucket, only real clients',
+      (tester) async {
+    final repo = _FakeRepo();
+    await tester.pumpWidget(_Host(repo: repo));
+    repo.completers.single.complete(_data(2026));
+    await tester.pump();
+    expect(find.text('Others'), findsOneWidget); // compact card
+
+    await tester.tap(find.byTooltip('Expand'));
+    await tester.pumpAndSettle();
+    // Still just the compact card's one; the sheet adds none.
+    expect(find.text('Others'), findsOneWidget);
+    expect(find.text('Civil Defense'), findsOneWidget);
+    expect(find.text('Al Ain Club'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Pie chart').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Others'), findsOneWidget);
     expect(find.text('Al Ain Club'), findsOneWidget);
   });
 
