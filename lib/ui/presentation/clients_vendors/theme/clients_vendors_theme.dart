@@ -35,5 +35,8 @@ class ClientsVendorsTheme {
   static const amountDueOpen = Color(0xFFED8936);
   static const amountPaid = Color(0xFF3B82F6);
 
+  /// Green accent for the Total Invoiced / Total Paid summary tiles.
+  static const kpiGreen = Color(0xFF34D399);
+
   static const iconAccent = Color(0xFF3CC6FC);
 }

@@ -18,7 +18,19 @@ class ClientsKpiTile extends StatelessWidget {
     this.captionColor,
     this.onTap,
     this.placeholder = false,
+    this.valueSize = 16,
+    this.iconBgAlpha = 0.20,
+    this.trailing,
   });
+
+  /// Font size of [value].
+  final double valueSize;
+
+  /// Opacity of the tinted circle behind the icon.
+  final double iconBgAlpha;
+
+  /// Shown at the right edge instead of the chevron (e.g. a count badge).
+  final Widget? trailing;
 
   final IconData icon;
   final String label;
@@ -69,7 +81,7 @@ class ClientsKpiTile extends StatelessWidget {
             height: 38,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: iconColor.withValues(alpha: 0.20),
+              color: iconColor.withValues(alpha: iconBgAlpha),
             ),
             child: Icon(icon, color: iconColor, size: 21),
           ),
@@ -91,7 +103,7 @@ class ClientsKpiTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 if (placeholder)
-                  const _PlaceholderBar(width: 96, height: 16)
+                  _PlaceholderBar(width: 96, height: valueSize)
                 else
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -100,7 +112,7 @@ class ClientsKpiTile extends StatelessWidget {
                       value,
                       maxLines: 1,
                       style: GoogleFonts.poppins(
-                        fontSize: 16,
+                        fontSize: valueSize,
                         fontWeight: FontWeight.w700,
                         color: valueColor,
                       ),
@@ -125,7 +137,10 @@ class ClientsKpiTile extends StatelessWidget {
               ],
             ),
           ),
-          if (onTap != null)
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing!,
+          ] else if (onTap != null)
             Icon(
               Icons.chevron_right_rounded,
               color: Colors.white.withValues(alpha: 0.55),

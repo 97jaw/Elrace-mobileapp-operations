@@ -90,7 +90,7 @@ class _HostState extends State<_Host> {
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
-  testWidgets('shows placeholders, then live values; read-only count tile',
+  testWidgets('shows placeholders, then live values; count badge',
       (tester) async {
     final repo = _FakeRepo();
     await tester.pumpWidget(_Host(repo: repo));
@@ -187,9 +187,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // The count lives inside the Total Overdue tile (no separate label), so
+    // tapping it opens the same overdue list.
+    expect(find.text('Number of Invoices'), findsNothing);
+    expect(find.text('Overdue invoices'), findsNothing);
     final before = opened.length;
-    await tester.tap(find.text('Number of Invoices'));
+    await tester.tap(find.text('7'));
     await tester.pumpAndSettle();
-    expect(opened.length, before); // read-only
+    expect(opened.length, before + 1);
+    expect(opened.last.status, 'overdue');
   });
 }

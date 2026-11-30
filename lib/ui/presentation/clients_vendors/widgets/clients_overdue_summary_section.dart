@@ -202,67 +202,78 @@ class _ClientsOverdueSummarySectionState
       duration: const Duration(milliseconds: 150),
       child: Column(
         children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 6,
-                  child: ClientsKpiTile(
-                    icon: Icons.bar_chart_rounded,
-                    iconColor: ClientsVendorsTheme.amountDueOverdue,
-                    label: 'Total Overdue',
-                    value: summary?.totalOverdueFormatted ?? '',
-                    valueColor: ClientsVendorsTheme.amountDueOverdue,
-                    caption: summary?.overduePercentLabel ?? '',
-                    placeholder: first,
-                    onTap: ready ? () => _openInvoices('overdue') : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 4,
-                  child: ClientsKpiTile(
-                    icon: Icons.receipt_long_rounded,
-                    label: 'Number of Invoices',
-                    value: '${summary?.overdueInvoiceCount ?? 0}',
-                    caption: 'Overdue invoices',
-                    captionColor: ClientsVendorsTheme.amountDueOverdue,
-                    placeholder: first,
-                  ),
-                ),
-              ],
-            ),
+          // Overdue amount and overdue invoice count share one tile; the count
+          // sits at the right edge and is not tappable on its own.
+          ClientsKpiTile(
+            icon: Icons.bar_chart_rounded,
+            iconColor: ClientsVendorsTheme.amountDueOverdue,
+            iconBgAlpha: 0.34,
+            label: 'Total Overdue',
+            value: summary?.totalOverdueFormatted ?? '',
+            valueColor: ClientsVendorsTheme.amountDueOverdue,
+            valueSize: 24,
+            caption: summary?.overduePercentLabel ?? '',
+            placeholder: first,
+            trailing: summary == null
+                ? null
+                : _OverdueCountBadge(count: summary.overdueInvoiceCount),
+            onTap: ready ? () => _openInvoices('overdue') : null,
           ),
           const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: ClientsKpiTile(
-                    icon: Icons.trending_up_rounded,
-                    label: 'Total Invoiced',
-                    value: summary?.totalInvoicedFormatted ?? '',
-                    placeholder: first,
-                    onTap: ready ? () => _openInvoices('invoiced') : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ClientsKpiTile(
-                    icon: Icons.task_alt_rounded,
-                    iconColor: ClientsVendorsTheme.amountPaid,
-                    label: 'Total Paid',
-                    value: summary?.totalPaidFormatted ?? '',
-                    placeholder: first,
-                    onTap: ready ? () => _openInvoices('paid') : null,
-                  ),
-                ),
-              ],
-            ),
+          ClientsKpiTile(
+            icon: Icons.trending_up_rounded,
+            iconColor: ClientsVendorsTheme.kpiGreen,
+            iconBgAlpha: 0.30,
+            label: 'Total Invoiced',
+            value: summary?.totalInvoicedFormatted ?? '',
+            valueSize: 22,
+            placeholder: first,
+            onTap: ready ? () => _openInvoices('invoiced') : null,
+          ),
+          const SizedBox(height: 10),
+          ClientsKpiTile(
+            icon: Icons.task_alt_rounded,
+            iconColor: ClientsVendorsTheme.kpiGreen,
+            iconBgAlpha: 0.30,
+            label: 'Total Paid',
+            value: summary?.totalPaidFormatted ?? '',
+            valueColor: ClientsVendorsTheme.kpiGreen,
+            valueSize: 22,
+            placeholder: first,
+            onTap: ready ? () => _openInvoices('paid') : null,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Overdue invoice count: just the number, no label.
+class _OverdueCountBadge extends StatelessWidget {
+  const _OverdueCountBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    const red = ClientsVendorsTheme.amountDueOverdue;
+    return Container(
+      constraints: const BoxConstraints(minWidth: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: red.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: red.withValues(alpha: 0.45)),
+      ),
+      child: Text(
+        '$count',
+        textAlign: TextAlign.center,
+        style: GoogleFonts.poppins(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: red,
+          height: 1.1,
+        ),
       ),
     );
   }
