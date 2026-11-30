@@ -1,6 +1,7 @@
 import 'package:el_race/core/utils/responsive_breakpoints.dart';
+import 'package:el_race/ui/presentation/Email%20Approval/data/it_hardware_approval_api.dart';
 import 'package:el_race/ui/presentation/Email%20Approval/data/it_hardware_request_repository.dart';
-import 'package:el_race/ui/presentation/Email%20Approval/models/it_hardware_request.dart';
+import 'package:el_race/ui/presentation/Email%20Approval/models/it_hardware_approval.dart';
 import 'package:el_race/ui/presentation/Email%20Approval/theme/approvals_overview_theme.dart';
 import 'package:el_race/ui/presentation/Email%20Approval/utils/approval_display_helpers.dart';
 import 'package:el_race/ui/widgets/contextual_glass_chrome_header.dart';
@@ -9,15 +10,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+/// Details of one IT Hardware approval, loaded by record id.
+///
+/// Shows only fields confirmed by the API. Approve / Reject are offered
+/// according to the detail's permission flags, and the comment dialogs follow
+/// `approve_comment_required` / `reject_reason_required`. A successful action
+/// pops with `true` so the Waiting list refreshes as for other categories.
 class ItHardwareRequestDetailsScreen extends StatefulWidget {
   const ItHardwareRequestDetailsScreen({
     super.key,
     required this.requestId,
     required this.repository,
+    this.chromeBuilder,
   });
 
-  final String requestId;
-  final ItHardwareRequestRepository repository;
+  final int requestId;
+  final ItHardwareApprovalRepository repository;
+
+  /// Replaces the shared glass header. Tests use it because that header needs
+  /// Firebase; production leaves it null.
+  final Widget Function(BuildContext context, String title)? chromeBuilder;
 
   @override
   State<ItHardwareRequestDetailsScreen> createState() =>
@@ -26,85 +38,107 @@ class ItHardwareRequestDetailsScreen extends StatefulWidget {
 
 class _ItHardwareRequestDetailsScreenState
     extends State<ItHardwareRequestDetailsScreen> {
-  late final ItHardwareRequestFlow _flow;
-  late Future<ItHardwareRequest> _requestFuture;
+  late Future<ItHardwareApprovalDetail> _detailFuture;
   bool _submitting = false;
 
   @override
   void initState() {
     super.initState();
-    _flow = ItHardwareRequestFlow(widget.repository);
-    _requestFuture = _flow.load(widget.requestId);
+    _detailFuture = widget.repository.fetchDetail(widget.requestId);
   }
 
   void _retry() {
     setState(() {
-      _requestFuture = _flow.load(widget.requestId);
+      _detailFuture = widget.repository.fetchDetail(widget.requestId);
     });
   }
 
-  Future<String?> _requestRejectComment() async {
-    final controller = TextEditingController();
-    final comment = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final value = controller.text.trim();
-          return AlertDialog(
-            title: const Text('Reject Comment'),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              maxLength: 50,
-              minLines: 3,
-              maxLines: 4,
-              onChanged: (_) => setDialogState(() {}),
-              decoration: const InputDecoration(
-                hintText: 'Enter the reason for rejection...',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: value.isEmpty
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(value),
-                child: const Text('Reject'),
-              ),
-            ],
-          );
-        },
-      ),
+  Widget _chrome(String title) {
+    final builder = widget.chromeBuilder;
+    if (builder != null) return builder(context, title);
+    return ContextualGlassChromeHeader(
+      title: title,
+      showBack: true,
+      onLightSurface: true,
+      transparentGlassBar: false,
+      scrimTopOpacity: 0,
     );
-    controller.dispose();
-    return comment;
   }
 
-  Future<void> _runAction({required bool approve}) async {
-    String? rejectComment;
-    if (!approve) {
-      rejectComment = await _requestRejectComment();
-      if (rejectComment == null || rejectComment.trim().isEmpty) return;
+  String _errorText(Object? error) {
+    if (error is ItHardwareApprovalException) return error.message;
+    return 'Something went wrong. Please try again.';
+  }
+
+  /// Returns the trimmed comment (possibly empty when not [required]), or
+  /// null when the dialog was cancelled.
+  Future<String?> _requestComment({
+    required String title,
+    required String hint,
+    required String confirmLabel,
+    required bool required,
+  }) async {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => _CommentDialog(
+        title: title,
+        hint: hint,
+        confirmLabel: confirmLabel,
+        required: required,
+      ),
+    );
+  }
+
+  Future<void> _runAction(
+    ItHardwareApprovalDetail detail, {
+    required bool approve,
+  }) async {
+    if (_submitting) return;
+
+    String? comment;
+    if (approve) {
+      // One tap unless the server requires a comment.
+      if (detail.approveCommentRequired) {
+        comment = await _requestComment(
+          title: 'Approval Comment',
+          hint: 'Enter your approval comment...',
+          confirmLabel: 'Approve',
+          required: true,
+        );
+        if (comment == null) return;
+      }
+    } else {
+      comment = await _requestComment(
+        title: 'Reject Comment',
+        hint: 'Enter the reason for rejection...',
+        confirmLabel: 'Reject',
+        required: detail.rejectReasonRequired,
+      );
+      if (comment == null) return;
     }
+    if (!mounted) return;
 
     setState(() => _submitting = true);
     try {
-      final completed = approve
-          ? await _flow.approve(widget.requestId)
-          : await _flow.reject(
-              widget.requestId,
-              comment: rejectComment!.trim(),
-            );
+      if (approve) {
+        await widget.repository.approve(
+          detail.recordId,
+          comment: comment,
+          commentRequired: detail.approveCommentRequired,
+        );
+      } else {
+        await widget.repository.reject(
+          detail.recordId,
+          comment: comment ?? '',
+          reasonRequired: detail.rejectReasonRequired,
+        );
+      }
       if (!mounted) return;
-      if (completed) Navigator.of(context).pop(true);
+      Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString())),
+        SnackBar(content: Text(_errorText(error))),
       );
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -113,8 +147,8 @@ class _ItHardwareRequestDetailsScreenState
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<ItHardwareRequest>(
-      future: _requestFuture,
+    return FutureBuilder<ItHardwareApprovalDetail>(
+      future: _detailFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return _buildShell(
@@ -127,14 +161,15 @@ class _ItHardwareRequestDetailsScreenState
           return _buildShell(
             title: 'IT Hardware Request',
             child: _LoadError(
-              message: snapshot.error?.toString() ??
-                  'Unable to load the IT hardware request.',
+              message: snapshot.hasError
+                  ? _errorText(snapshot.error)
+                  : 'Unable to load the IT hardware request.',
               onRetry: _retry,
             ),
           );
         }
 
-        return _buildRequest(snapshot.requireData);
+        return _buildDetail(snapshot.requireData);
       },
     );
   }
@@ -155,13 +190,7 @@ class _ItHardwareRequestDetailsScreenState
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ContextualGlassChromeHeader(
-                  title: title,
-                  showBack: true,
-                  onLightSurface: true,
-                  transparentGlassBar: false,
-                  scrimTopOpacity: 0,
-                ),
+                _chrome(title),
                 Expanded(child: child),
               ],
             ),
@@ -171,90 +200,167 @@ class _ItHardwareRequestDetailsScreenState
     );
   }
 
-  Widget _buildRequest(ItHardwareRequest request) {
+  Widget _buildDetail(ItHardwareApprovalDetail detail) {
+    final header = detail.header;
+    final hasActions = detail.canApprove || detail.canReject;
+    final requestType = detail.requestType ?? header.type ?? '';
+
     final employeeInformation = [
-      _ItDetailItem('Request Type', request.requestType),
-      _ItDetailItem('Request Date', request.requestDate),
-      _ItDetailItem('Requester', request.requester),
-      _ItDetailItem('Requester Department', request.requesterDepartment),
+      _ItDetailItem('Employee', header.empName ?? ''),
+      _ItDetailItem('Employee ID', header.empId ?? ''),
     ];
-    final hardwareUser = [
-      _ItDetailItem('Hardware User', request.hardwareUser),
-      _ItDetailItem('Employee ID', request.employeeId),
-      _ItDetailItem('Department', request.department),
-      _ItDetailItem('Current Approver', request.currentApprover),
-      _ItDetailItem('Project', request.project),
-      _ItDetailItem('Project Manager', request.projectManager),
+    final requestInformation = [
+      _ItDetailItem('Reference', header.name ?? ''),
+      _ItDetailItem('Status', header.displayState),
+      _ItDetailItem('Request Date', header.date ?? ''),
+      _ItDetailItem('Request Type', requestType),
+      _ItDetailItem('Project', detail.project ?? ''),
     ];
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: ApprovalsOverviewTheme.overlay,
-      child: Scaffold(
-        backgroundColor: ApprovalsOverviewTheme.screenBase,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: ApprovalsOverviewTheme.screenGradient,
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ContextualGlassChromeHeader(
-                  title: request.requestNumber.isNotEmpty
-                      ? request.requestNumber
-                      : 'IT Hardware Request',
-                  showBack: true,
-                  onLightSurface: true,
-                  transparentGlassBar: false,
-                  scrimTopOpacity: 0,
+    return PopScope(
+      // While an approve / reject is in flight the user cannot leave (system
+      // back, swipe gesture or the header back button, which uses maybePop).
+      // The explicit pop(true) after success is not affected.
+      canPop: !_submitting,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: ApprovalsOverviewTheme.overlay,
+        child: Scaffold(
+          backgroundColor: ApprovalsOverviewTheme.screenBase,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: ApprovalsOverviewTheme.screenGradient,
                 ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      16.tw,
-                      4.th,
-                      16.tw,
-                      82.th + context.systemBottomInset,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _RequestHeader(request: request),
-                        SizedBox(height: 8.th),
-                        _ItDetailsSection(
-                          title: 'Employee Information',
-                          items: employeeInformation,
-                        ),
-                        SizedBox(height: 8.th),
-                        _ItDetailsSection(
-                          title: 'Hardware User',
-                          items: hardwareUser,
-                        ),
-                        SizedBox(height: 8.th),
-                        _HardwareLinesSection(lines: request.lines),
-                      ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _chrome(
+                    (header.name ?? '').isNotEmpty
+                        ? header.name!
+                        : 'IT Hardware Request',
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        16.tw,
+                        4.th,
+                        16.tw,
+                        (hasActions ? 82.th : 16.th) +
+                            context.systemBottomInset,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _RequestHeader(
+                            name: header.empName ?? '',
+                            stateLabel: header.displayState,
+                            imageUrl: header.employeeImage ?? '',
+                          ),
+                          SizedBox(height: 8.th),
+                          _ItDetailsSection(
+                            title: 'Employee Information',
+                            items: employeeInformation,
+                          ),
+                          SizedBox(height: 8.th),
+                          _ItDetailsSection(
+                            title: 'Request Information',
+                            items: requestInformation,
+                            note: detail.notes,
+                          ),
+                          SizedBox(height: 8.th),
+                          _ApprovalStepsSection(steps: detail.approvals),
+                          SizedBox(height: 8.th),
+                          _HardwareLinesSection(lines: detail.lines),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            Positioned(
-              left: 16.tw,
-              right: 16.tw,
-              bottom: context.systemBottomInset + 8.th,
-              child: _DecisionBar(
-                submitting: _submitting,
-                onReject: () => _runAction(approve: false),
-                onApprove: () => _runAction(approve: true),
+                ],
               ),
-            ),
-          ],
+              if (hasActions)
+                Positioned(
+                  left: 16.tw,
+                  right: 16.tw,
+                  bottom: context.systemBottomInset + 8.th,
+                  child: _DecisionBar(
+                    submitting: _submitting,
+                    onReject: detail.canReject
+                        ? () => _runAction(detail, approve: false)
+                        : null,
+                    onApprove: detail.canApprove
+                        ? () => _runAction(detail, approve: true)
+                        : null,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Comment prompt. It owns its controller so the controller is disposed only
+/// after the dialog (including its closing animation) is gone.
+class _CommentDialog extends StatefulWidget {
+  const _CommentDialog({
+    required this.title,
+    required this.hint,
+    required this.confirmLabel,
+    required this.required,
+  });
+
+  final String title;
+  final String hint;
+  final String confirmLabel;
+  final bool required;
+
+  @override
+  State<_CommentDialog> createState() => _CommentDialogState();
+}
+
+class _CommentDialogState extends State<_CommentDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = _controller.text.trim();
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 50,
+        minLines: 3,
+        maxLines: 4,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: widget.required && value.isEmpty
+              ? null
+              : () => Navigator.of(context).pop(value),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
     );
   }
 }
@@ -301,16 +407,18 @@ class _LoadError extends StatelessWidget {
 }
 
 class _RequestHeader extends StatelessWidget {
-  const _RequestHeader({required this.request});
+  const _RequestHeader({
+    required this.name,
+    required this.stateLabel,
+    required this.imageUrl,
+  });
 
-  final ItHardwareRequest request;
+  final String name;
+  final String stateLabel;
+  final String imageUrl;
 
   @override
   Widget build(BuildContext context) {
-    final displayName = request.hardwareUser.isNotEmpty
-        ? request.hardwareUser
-        : request.requester;
-
     return OverviewGlassPanel(
       fillAlpha: 0.88,
       blurSigma: 10,
@@ -319,9 +427,9 @@ class _RequestHeader extends StatelessWidget {
       child: Row(
         children: [
           ApprovalDisplayHelpers.buildCircleAvatar(
-            imageData: request.imageUrl,
+            imageData: imageUrl,
             size: 62.tw,
-            initials: displayName,
+            initials: name,
           ),
           SizedBox(width: 12.tw),
           Expanded(
@@ -329,7 +437,7 @@ class _RequestHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  displayName.isEmpty ? 'Hardware User' : displayName,
+                  name.isEmpty ? 'Employee' : name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.poppins(
@@ -339,29 +447,29 @@ class _RequestHeader extends StatelessWidget {
                     height: 1.2,
                   ),
                 ),
-                SizedBox(height: 6.th),
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 10.tw,
-                    vertical: 5.th,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ApprovalsOverviewTheme.itRequest,
-                    borderRadius: BorderRadius.circular(16.tr),
-                  ),
-                  child: Text(
-                    request.requestType.isEmpty
-                        ? 'IT Hardware Request'
-                        : request.requestType,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(
-                      fontSize: 10.tsp,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                if (stateLabel.isNotEmpty) ...[
+                  SizedBox(height: 6.th),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 10.tw,
+                      vertical: 5.th,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ApprovalsOverviewTheme.itRequest,
+                      borderRadius: BorderRadius.circular(16.tr),
+                    ),
+                    child: Text(
+                      stateLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 10.tsp,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -372,17 +480,25 @@ class _RequestHeader extends StatelessWidget {
 }
 
 class _ItDetailsSection extends StatelessWidget {
-  const _ItDetailsSection({required this.title, required this.items});
+  const _ItDetailsSection({
+    required this.title,
+    required this.items,
+    this.note,
+  });
 
   final String title;
   final List<_ItDetailItem> items;
+
+  /// Free-text notes, shown full width below the cells when present.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
     final visible = items
         .where((item) => item.value.trim().isNotEmpty)
         .toList(growable: false);
-    if (visible.isEmpty) return const SizedBox.shrink();
+    final noteText = (note ?? '').trim();
+    if (visible.isEmpty && noteText.isEmpty) return const SizedBox.shrink();
 
     return OverviewGlassPanel(
       fillAlpha: 0.9,
@@ -407,6 +523,13 @@ class _ItDetailsSection extends StatelessWidget {
                       width: cellWidth,
                       child: _ItDetailCell(item: item),
                     ),
+                  if (noteText.isNotEmpty)
+                    SizedBox(
+                      width: constraints.maxWidth,
+                      child: _ItDetailCell(
+                        item: _ItDetailItem('Notes', noteText),
+                      ),
+                    ),
                 ],
               );
             },
@@ -417,15 +540,95 @@ class _ItDetailsSection extends StatelessWidget {
   }
 }
 
+class _ApprovalStepsSection extends StatelessWidget {
+  const _ApprovalStepsSection({required this.steps});
+
+  final List<ItHardwareApprovalStep> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    if (steps.isEmpty) return const SizedBox.shrink();
+
+    return OverviewGlassPanel(
+      fillAlpha: 0.9,
+      blurSigma: 8,
+      radius: 16,
+      padding: EdgeInsets.fromLTRB(14.tw, 12.th, 14.tw, 12.th),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _SectionTitle('Approvals'),
+          SizedBox(height: 10.th),
+          for (var index = 0; index < steps.length; index++) ...[
+            _ApprovalStepCard(step: steps[index], position: index + 1),
+            if (index != steps.length - 1) SizedBox(height: 8.th),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ApprovalStepCard extends StatelessWidget {
+  const _ApprovalStepCard({required this.step, required this.position});
+
+  final ItHardwareApprovalStep step;
+  final int position;
+
+  String get _status {
+    if (step.approved) return 'Approved';
+    if (step.skipped) return 'Skipped';
+    if ((step.rejectReason ?? '').isNotEmpty) return 'Rejected';
+    return 'Pending';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(10.tw),
+      decoration: BoxDecoration(
+        color: ApprovalsOverviewTheme.screenTintLight.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(12.tr),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.85)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Step ${step.sequence ?? position}',
+            style: GoogleFonts.poppins(
+              fontSize: 9.tsp,
+              fontWeight: FontWeight.w700,
+              color: ApprovalsOverviewTheme.itRequest,
+            ),
+          ),
+          SizedBox(height: 8.th),
+          _LineValue(label: 'Description', value: step.description ?? ''),
+          _LineValue(label: 'Approver', value: step.approverName ?? ''),
+          if ((step.delegatedTo ?? '').isNotEmpty)
+            _LineValue(label: 'Delegated to', value: step.delegatedTo!),
+          _LineValue(label: 'Status', value: _status),
+          if ((step.approveTime ?? '').isNotEmpty)
+            _LineValue(label: 'Time', value: step.approveTime!),
+          if ((step.comments ?? '').isNotEmpty)
+            _LineValue(label: 'Comments', value: step.comments!),
+          if ((step.rejectReason ?? '').isNotEmpty)
+            _LineValue(
+              label: 'Reject reason',
+              value: step.rejectReason!,
+              last: true,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _HardwareLinesSection extends StatelessWidget {
   const _HardwareLinesSection({required this.lines});
 
-  final List<ItHardwareRequestLine> lines;
-
-  String _quantity(num value) {
-    if (value == value.roundToDouble()) return value.toInt().toString();
-    return value.toString();
-  }
+  final List<ItHardwareLine> lines;
 
   @override
   Widget build(BuildContext context) {
@@ -449,11 +652,7 @@ class _HardwareLinesSection extends StatelessWidget {
             )
           else
             for (var index = 0; index < lines.length; index++) ...[
-              _HardwareLineCard(
-                index: index + 1,
-                line: lines[index],
-                quantity: _quantity(lines[index].quantity),
-              ),
+              _HardwareLineCard(index: index + 1, line: lines[index]),
               if (index != lines.length - 1) SizedBox(height: 8.th),
             ],
         ],
@@ -463,15 +662,10 @@ class _HardwareLinesSection extends StatelessWidget {
 }
 
 class _HardwareLineCard extends StatelessWidget {
-  const _HardwareLineCard({
-    required this.index,
-    required this.line,
-    required this.quantity,
-  });
+  const _HardwareLineCard({required this.index, required this.line});
 
   final int index;
-  final ItHardwareRequestLine line;
-  final String quantity;
+  final ItHardwareLine line;
 
   @override
   Widget build(BuildContext context) {
@@ -495,10 +689,11 @@ class _HardwareLineCard extends StatelessWidget {
             ),
           ),
           SizedBox(height: 8.th),
-          _LineValue(label: 'Item', value: line.item),
-          _LineValue(label: 'Quantity', value: quantity),
-          _LineValue(label: 'Specifications', value: line.specifications),
-          _LineValue(label: 'Reason', value: line.reason, last: true),
+          _LineValue(
+            label: 'Hardware Type',
+            value: line.hardwareType ?? '',
+            last: true,
+          ),
         ],
       ),
     );
@@ -600,7 +795,7 @@ class _ItDetailCell extends StatelessWidget {
           SizedBox(height: 4.th),
           Text(
             item.value,
-            maxLines: 3,
+            maxLines: 6,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.poppins(
               fontSize: 12.tsp,
@@ -623,8 +818,10 @@ class _DecisionBar extends StatelessWidget {
   });
 
   final bool submitting;
-  final VoidCallback onReject;
-  final VoidCallback onApprove;
+
+  /// Null hides the button (action not permitted).
+  final VoidCallback? onReject;
+  final VoidCallback? onApprove;
 
   @override
   Widget build(BuildContext context) {
@@ -635,25 +832,27 @@ class _DecisionBar extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 8.tw, vertical: 6.th),
       child: Row(
         children: [
-          Expanded(
-            child: _DecisionButton(
-              label: 'Reject',
-              icon: Icons.close_rounded,
-              foreground: const Color(0xFFC62828),
-              background: const Color(0xFFF7D6D8),
-              onTap: submitting ? null : onReject,
+          if (onReject != null)
+            Expanded(
+              child: _DecisionButton(
+                label: 'Reject',
+                icon: Icons.close_rounded,
+                foreground: const Color(0xFFC62828),
+                background: const Color(0xFFF7D6D8),
+                onTap: submitting ? null : onReject,
+              ),
             ),
-          ),
-          SizedBox(width: 8.tw),
-          Expanded(
-            child: _DecisionButton(
-              label: 'Approve',
-              icon: Icons.check_rounded,
-              foreground: const Color(0xFF168A50),
-              background: const Color(0xFFD7EFE2),
-              onTap: submitting ? null : onApprove,
+          if (onReject != null && onApprove != null) SizedBox(width: 8.tw),
+          if (onApprove != null)
+            Expanded(
+              child: _DecisionButton(
+                label: 'Approve',
+                icon: Icons.check_rounded,
+                foreground: const Color(0xFF168A50),
+                background: const Color(0xFFD7EFE2),
+                onTap: submitting ? null : onApprove,
+              ),
             ),
-          ),
         ],
       ),
     );

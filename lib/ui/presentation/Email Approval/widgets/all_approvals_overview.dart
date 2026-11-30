@@ -48,6 +48,7 @@ class AllApprovalsOverview extends ConsumerStatefulWidget {
     this.onCategoryRecordTap,
     this.onHrManagementTestCasesTap,
     this.onInvoicePrintTestTap,
+    this.signDocumentStream,
   });
 
   final int invoiceCount;
@@ -81,6 +82,11 @@ class AllApprovalsOverview extends ConsumerStatefulWidget {
   final VoidCallback? onHrManagementTestCasesTap;
   final VoidCallback? onInvoicePrintTestTap;
 
+  /// Replaces the live Sign Document Firestore stream. Tests only: it keeps
+  /// the overview independent of Firebase. Null uses the real stream.
+  @visibleForTesting
+  final Stream<List<TimesheetApproval>> Function()? signDocumentStream;
+
   @override
   ConsumerState<AllApprovalsOverview> createState() =>
       _AllApprovalsOverviewState();
@@ -108,9 +114,14 @@ class _AllApprovalsOverviewState extends ConsumerState<AllApprovalsOverview> {
 
   void _startSignDocumentStream() {
     _sdSub?.cancel();
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final override = widget.signDocumentStream;
+    final stream = override != null
+        ? override()
+        : TimesheetApprovalRepository.instance.watchPendingFor(
+            FirebaseAuth.instance.currentUser?.uid ?? '',
+          );
     // Created once per overview mount (and on retry); not in build.
-    _sdSub = TimesheetApprovalRepository.instance.watchPendingFor(uid).listen(
+    _sdSub = stream.listen(
       (list) {
         if (!mounted) return;
         setState(() {

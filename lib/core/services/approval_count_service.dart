@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:el_race/core/services/it_hardware_count_part.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -21,12 +22,14 @@ class ApprovalCountService {
   static bool _signDocumentFlagOn = false;
 
   /// Last known total for instant header paint (0 if Odoo never loaded).
-  static int get cachedCountOrZero =>
-      _cachedOdooCount < 0 ? _sdPart : (_cachedOdooCount + _sdPart);
+  static int get cachedCountOrZero => _cachedOdooCount < 0
+      ? _sdPart + ItHardwareCountPart.cached
+      : (_cachedOdooCount + _sdPart + ItHardwareCountPart.cached);
 
   /// Null when Odoo has never been fetched / was invalidated.
-  static int? get cachedCount =>
-      _cachedOdooCount < 0 ? null : (_cachedOdooCount + _sdPart);
+  static int? get cachedCount => _cachedOdooCount < 0
+      ? null
+      : (_cachedOdooCount + _sdPart + ItHardwareCountPart.cached);
 
   static int get _sdPart =>
       _signDocumentFlagOn ? (_signDocumentCount < 0 ? 0 : _signDocumentCount) : 0;
@@ -108,13 +111,17 @@ class ApprovalCountService {
   }
 
   static Future<int> getTotalApprovalCount() async {
+    // IT Hardware is a separate, cached part. Its refresh runs in the
+    // background (single-flight, once per freshness window) and is never
+    // awaited here; the cached value is read at each return point.
+    ItHardwareCountPart.refreshIfStale();
     if (_cachedOdooCount >= 0) {
-      return _cachedOdooCount + _sdPart;
+      return _cachedOdooCount + _sdPart + ItHardwareCountPart.cached;
     }
     try {
       final token = SharedPref.getLoginData().result?.token;
       if (token == null || token.isEmpty) {
-        return _sdPart;
+        return _sdPart + ItHardwareCountPart.cached;
       }
 
       final results = await Future.wait([
@@ -127,10 +134,13 @@ class ApprovalCountService {
       final odoo = results.reduce((a, b) => a + b);
       _cachedOdooCount = odoo;
       // Sign Document comes from TimesheetBadgeWatcher (live), not a one-shot.
-      return odoo + _sdPart;
+      return odoo + _sdPart + ItHardwareCountPart.cached;
     } catch (e) {
       debugPrint('ApprovalCountService.getTotalApprovalCount failed: $e');
-      return _cachedOdooCount >= 0 ? _cachedOdooCount + _sdPart : _sdPart;
+      final it = ItHardwareCountPart.cached;
+      return _cachedOdooCount >= 0
+          ? _cachedOdooCount + _sdPart + it
+          : _sdPart + it;
     }
   }
 

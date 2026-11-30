@@ -398,10 +398,7 @@ class _ApprovalRecordTile extends StatelessWidget {
       );
     }
     if (categoryKey == 'it_request') {
-      return _str(
-        item['request_no'] ?? item['name'] ?? item['reference'],
-        fallback: 'Hardware Request',
-      );
+      return _str(item['name'], fallback: 'Hardware Request');
     }
     return _str(
       item['project_title'] ??
@@ -441,14 +438,7 @@ class _ApprovalRecordTile extends StatelessWidget {
       );
     }
     if (categoryKey == 'it_request') {
-      return _str(
-        item['hardware_user_name'] ??
-            item['hardware_user'] ??
-            item['requester_name'] ??
-            item['requester'] ??
-            item['employee_name'],
-        fallback: 'Unknown',
-      );
+      return _str(item['emp_name'], fallback: 'Unknown');
     }
     return _str(
       item['employee_name'] ??
@@ -517,10 +507,8 @@ class _ApprovalRecordTile extends StatelessWidget {
       return _str(item['project_title'] ?? item['project']);
     }
     if (categoryKey == 'it_request') {
-      return _str(
-        item['requester_department'] ?? item['department'],
-        fallback: 'IT',
-      );
+      final empId = _str(item['emp_id']);
+      return empId.isEmpty ? '' : 'ID $empId';
     }
     final leaveSubtype = HrApprovalDisplay.leaveSubtypeLabel(item);
     if (leaveSubtype.isNotEmpty) return leaveSubtype;
@@ -553,6 +541,9 @@ class _ApprovalRecordTile extends StatelessWidget {
   String _status() {
     if (categoryKey == 'sign_document') {
       return _str(item['role_label'] ?? item['my_role']);
+    }
+    if (categoryKey == 'it_request') {
+      return _str(item['state_label'] ?? item['state']).toUpperCase();
     }
     final raw = _str(item['state'] ?? item['status'], fallback: 'open');
     final upper = raw.toUpperCase();

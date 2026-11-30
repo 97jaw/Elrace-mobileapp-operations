@@ -2,6 +2,8 @@ import 'package:el_race/core/utils/responsive_breakpoints.dart';
 import 'dart:convert';
 
 import 'package:el_race/core/services/approval_count_service.dart';
+import 'package:el_race/core/services/it_hardware_count_part.dart';
+import 'package:el_race/core/timesheet/models/timesheet_approval.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -27,10 +29,56 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:el_race/ui/navigation/home_navigation.dart';
 
+/// Returns [lists] with [recordId] removed from the list of [categoryKey]
+/// only. Record ids are only unique within a category, so an HR or Invoice
+/// record that happens to share an IT record's id is kept.
+///
+/// With a null or unknown [categoryKey] nothing is removed: the caller then
+/// relies on the forced reload that always follows an action.
+@visibleForTesting
+Map<String, List<dynamic>> removeWaitingRecord(
+  Map<String, List<dynamic>> lists,
+  String recordId, {
+  String? categoryKey,
+}) {
+  return <String, List<dynamic>>{
+    for (final entry in lists.entries)
+      entry.key: (categoryKey != null && categoryKey == entry.key)
+          ? entry.value
+              .where(
+                (item) => item is! Map || item['id']?.toString() != recordId,
+              )
+              .toList()
+          : entry.value,
+  };
+}
+
 class ApprovalsScreen extends StatefulWidget {
   const ApprovalsScreen({
     Key? key,
+    this.itHardwareRepository,
+    this.itHardwareRepositoryFactory,
+    this.chromeBuilder,
+    this.signDocumentStream,
   }) : super(key: key);
+
+  /// Source of the IT Hardware category. Defaults to the repository selected
+  /// by `ENABLE_IT_HARDWARE_API` (off = empty category, no requests).
+  final ItHardwareApprovalRepository? itHardwareRepository;
+
+  /// Creates the repository this screen then owns (and closes on dispose)
+  /// when none is injected. Tests only; null uses the flag-driven factory.
+  @visibleForTesting
+  final ItHardwareApprovalRepository Function()? itHardwareRepositoryFactory;
+
+  /// Replaces the shared glass header on this screen and on the IT details
+  /// screen. Tests only (the header needs Firebase); null keeps the real one.
+  @visibleForTesting
+  final Widget Function(BuildContext context, String title)? chromeBuilder;
+
+  /// Replaces the Sign Document Firestore stream in the overview. Tests only.
+  @visibleForTesting
+  final Stream<List<TimesheetApproval>> Function()? signDocumentStream;
 
   @override
   State<ApprovalsScreen> createState() => _ApprovalsScreenState();
@@ -85,8 +133,13 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   late int _rorMonth;
   late int _rorYear;
   final RorRepository _rorRepo = RorRepository();
-  final ItHardwareRequestRepository _itRequestRepository =
-      const PendingItHardwareRequestRepository();
+  /// Repository created (and therefore owned) by this screen; null when one
+  /// was injected. Released in [dispose]. The details screen only borrows it.
+  ItHardwareApprovalRepository? _ownedItRepository;
+  late final ItHardwareApprovalRepository _itRequestRepository =
+      widget.itHardwareRepository ??
+          (_ownedItRepository = (widget.itHardwareRepositoryFactory ??
+              createItHardwareApprovalRepository)());
 
   @override
   void initState() {
@@ -105,6 +158,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   @override
   void dispose() {
     ApprovalCountService.removeListener(this);
+    final owned = _ownedItRepository;
+    if (owned is RemoteItHardwareApprovalRepository) owned.close();
     searchController.dispose();
     super.dispose();
   }
@@ -285,7 +340,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
 
   Future<List<dynamic>> _fetchCategoryData(String groupType) async {
     if (groupType == _CategoryKeys.itRequest) {
-      return _itRequestRepository.fetchWaiting();
+      final items = await _itRequestRepository.fetchWaiting();
+      return items.map((item) => item.toMap()).toList();
     }
 
     final token = SharedPref.getLoginData().result?.token;
@@ -393,6 +449,12 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       }
     });
 
+    // Who the IT list request is for; a result for another employee is not
+    // published to the count.
+    final itOwnerAtStart = categoryKey == _CategoryKeys.itRequest
+        ? ItHardwareCountPart.currentOwnerKey()
+        : null;
+
     try {
       final items = await _fetchCategoryData(categoryKey);
       if (!mounted) return;
@@ -451,6 +513,13 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         '✅ [ApprovalsScreen] Loaded $categoryKey with ${items.length} items',
       );
       _syncApprovalBadgeCountIfReady();
+      if (categoryKey == _CategoryKeys.itRequest) {
+        // Only a successful load reaches here, so a failure never publishes 0.
+        ItHardwareCountPart.update(
+          itRequestItems.length,
+          ownerAtStart: itOwnerAtStart,
+        );
+      }
       _warmCategoryPhotos(categoryKey, items);
       if (kDebugMode && categoryKey == 'invoice') {
         _upgradeDebugWaitingInvoiceIfNeeded();
@@ -477,8 +546,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     final cacheTotal = _countCache.hr +
         _countCache.rfq +
         _countCache.invoice +
-        _countCache.pettyCash +
-        _countCache.itRequest;
+        _countCache.pettyCash;
     // Don't stomp a warm home badge with zeros before the first category lands.
     if (!anyLoaded && cacheTotal <= 0) return;
 
@@ -492,12 +560,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     final petty = _categoryLoaded['petty_cash'] == true
         ? pettyCashItems.length
         : _countCache.pettyCash;
-    final itRequest = _categoryLoaded['it_request'] == true
-        ? itRequestItems.length
-        : _countCache.itRequest;
-    ApprovalCountService.updateCachedCount(
-      hr + rfq + invoice + petty + itRequest,
-    );
+    // IT Hardware is published separately through [ItHardwareCountPart], so
+    // it is not part of this (Odoo) total and cannot be counted twice.
+    ApprovalCountService.updateCachedCount(hr + rfq + invoice + petty);
   }
 
   void _syncApprovalBadgeCountIfReady() {
@@ -581,20 +646,31 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
 
   bool _selfRefresh = false;
 
-  List<dynamic> _withoutRecord(List<dynamic> items, String recordId) {
-    return items
-        .where((item) => item is! Map || item['id']?.toString() != recordId)
-        .toList();
-  }
-
-  void _dropWaitingItem(String recordId) {
-    if (!mounted || recordId.isEmpty) return;
+  /// Optimistically removes [recordId] from the waiting list of
+  /// [categoryKey] only. Ids are only unique within a category, so a record
+  /// with the same id in another category must stay.
+  ///
+  /// Without a known [categoryKey] nothing is removed; the forced reload that
+  /// always follows an action reconciles the lists.
+  void _dropWaitingItem(String recordId, {String? categoryKey}) {
+    if (!mounted || recordId.isEmpty || categoryKey == null) return;
     setState(() {
-      hrItems = _withoutRecord(hrItems, recordId);
-      rfqItems = _withoutRecord(rfqItems, recordId);
-      invoiceItems = _withoutRecord(invoiceItems, recordId);
-      pettyCashItems = _withoutRecord(pettyCashItems, recordId);
-      itRequestItems = _withoutRecord(itRequestItems, recordId);
+      final remaining = removeWaitingRecord(
+        <String, List<dynamic>>{
+          _CategoryKeys.hr: hrItems,
+          _CategoryKeys.rfq: rfqItems,
+          _CategoryKeys.invoice: invoiceItems,
+          _CategoryKeys.pettyCash: pettyCashItems,
+          _CategoryKeys.itRequest: itRequestItems,
+        },
+        recordId,
+        categoryKey: categoryKey,
+      );
+      hrItems = remaining[_CategoryKeys.hr]!;
+      rfqItems = remaining[_CategoryKeys.rfq]!;
+      invoiceItems = remaining[_CategoryKeys.invoice]!;
+      pettyCashItems = remaining[_CategoryKeys.pettyCash]!;
+      itRequestItems = remaining[_CategoryKeys.itRequest]!;
       allItems = [
         ...hrItems,
         ...rfqItems,
@@ -610,12 +686,19 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       _countCache.itRequest = itRequestItems.length;
     });
     _publishApprovalBadgeCount();
+    if (categoryKey == _CategoryKeys.itRequest) {
+      // The local removal takes precedence over any older in-flight refresh.
+      ItHardwareCountPart.update(itRequestItems.length);
+    }
   }
 
-  Future<void> _refreshApprovalsAfterAction([String? recordId]) async {
+  Future<void> _refreshApprovalsAfterAction([
+    String? recordId,
+    String? categoryKey,
+  ]) async {
     debugPrint('🔁 [ApprovalsScreen] Refresh requested after approve/reject');
     if (recordId != null && recordId.isNotEmpty) {
-      _dropWaitingItem(recordId);
+      _dropWaitingItem(recordId, categoryKey: categoryKey);
     }
     _selfRefresh = true;
     // Clear badge cache immediately so headers refetch in parallel.
@@ -926,12 +1009,20 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           ),
         );
       case _CategoryKeys.itRequest:
+        final recordId = int.tryParse(id);
+        if (recordId == null) {
+          ScaffoldMessenger.of(navigatorContext).showSnackBar(
+            const SnackBar(content: Text('This request cannot be opened.')),
+          );
+          return;
+        }
         result = await Navigator.push(
           navigatorContext,
           MaterialPageRoute(
             builder: (_) => ItHardwareRequestDetailsScreen(
-              requestId: id,
+              requestId: recordId,
               repository: _itRequestRepository,
+              chromeBuilder: widget.chromeBuilder,
             ),
           ),
         );
@@ -946,7 +1037,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     }
 
     if (result == true) {
-      await _refreshApprovalsAfterAction(id);
+      await _refreshApprovalsAfterAction(id, categoryKey);
     }
   }
 
@@ -1003,7 +1094,11 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ContextualGlassChromeHeader(
+                  widget.chromeBuilder?.call(
+                        context,
+                        isOverview ? '' : _categoryTitle(selectedCategoryKey),
+                      ) ??
+                      ContextualGlassChromeHeader(
                     title: isOverview ? null : _categoryTitle(selectedCategoryKey),
                     showBack: !isOverview,
                     onBack: _returnToOverview,
@@ -1052,6 +1147,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         onHrManagementTestCasesTap:
             kDebugMode ? _openHrManagementTestCases : null,
         onInvoicePrintTestTap: kDebugMode ? _openInvoicePrintTest : null,
+        signDocumentStream: widget.signDocumentStream,
       );
     }
 
@@ -1093,7 +1189,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       return _categoryListShell(
         HrAndPettycashCard(
           approvalItems: categoryItems,
-          onRefresh: (id) => _refreshApprovalsAfterAction(id),
+          onRefresh: (id) =>
+              _refreshApprovalsAfterAction(id, selectedCategoryKey),
         ),
       );
     } else if (selectedCategoryKey == _CategoryKeys.rfq ||
@@ -1101,7 +1198,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       return _categoryListShell(
         InvoiceAndRfqCard(
           approvalItems: categoryItems,
-          onRefresh: (id) => _refreshApprovalsAfterAction(id),
+          onRefresh: (id) =>
+              _refreshApprovalsAfterAction(id, selectedCategoryKey),
           categoryType: selectedCategoryKey,
         ),
       );

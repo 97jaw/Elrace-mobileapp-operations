@@ -21,6 +21,16 @@ class FeatureFlags {
     defaultValue: false,
   );
 
+  /// Load IT Hardware approvals from the real API (default false).
+  ///
+  /// Off: the IT category stays empty and makes no requests. Do not enable in
+  /// production builds until the endpoints are confirmed there:
+  /// `--dart-define=ENABLE_IT_HARDWARE_API=true`
+  static const bool enableItHardwareApi = bool.fromEnvironment(
+    'ENABLE_IT_HARDWARE_API',
+    defaultValue: false,
+  );
+
   /// Enable the on-device attendance biometric flow (default false).
   static const bool enableLocalBiometrics = bool.fromEnvironment(
     'ENABLE_LOCAL_BIOMETRICS',

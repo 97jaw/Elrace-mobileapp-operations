@@ -1,66 +1,140 @@
-import 'package:el_race/ui/presentation/Email%20Approval/models/it_hardware_request.dart';
+import 'package:el_race/core/config/feature_flags.dart';
+import 'package:el_race/core/utils/shared_pref.dart';
+import 'package:el_race/ui/presentation/Email%20Approval/data/it_hardware_approval_api.dart';
+import 'package:el_race/ui/presentation/Email%20Approval/models/it_hardware_approval.dart';
+import 'package:el_race/utils/urll_utils.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
-abstract interface class ItHardwareRequestRepository {
-  Future<List<Map<String, dynamic>>> fetchWaiting();
+/// Typed repository for the staging-verified IT Hardware approval API.
+///
+/// Failures are thrown as [ItHardwareApprovalException].
+abstract interface class ItHardwareApprovalRepository {
+  Future<List<ItHardwareApprovalItem>> fetchWaiting();
 
-  Future<ItHardwareRequest> fetchById(String requestId);
+  Future<ItHardwareApprovalDetail> fetchDetail(int recordId);
 
-  Future<bool> approve(String requestId);
+  /// [commentRequired] comes from the detail's `approve_comment_required`.
+  Future<void> approve(
+    int recordId, {
+    String? comment,
+    bool commentRequired = false,
+  });
 
-  Future<bool> reject(String requestId, {required String comment});
+  /// [reasonRequired] comes from the detail's `reject_reason_required`.
+  Future<void> reject(
+    int recordId, {
+    required String comment,
+    bool reasonRequired = true,
+  });
 }
 
-final class ItHardwareRequestFlow {
-  const ItHardwareRequestFlow(this._repository);
+/// [ItHardwareApprovalRepository] backed by [ItHardwareApprovalApi].
+final class RemoteItHardwareApprovalRepository
+    implements ItHardwareApprovalRepository {
+  const RemoteItHardwareApprovalRepository(this._api);
 
-  final ItHardwareRequestRepository _repository;
+  final ItHardwareApprovalApi _api;
 
-  Future<ItHardwareRequest> load(String requestId) {
-    return _repository.fetchById(requestId);
-  }
-
-  Future<bool> approve(String requestId) {
-    return _repository.approve(requestId);
-  }
-
-  Future<bool> reject(String requestId, {required String comment}) {
-    final normalized = comment.trim();
-    if (normalized.isEmpty) {
-      throw ArgumentError.value(
-          comment, 'comment', 'Reject comment is required');
-    }
-    return _repository.reject(requestId, comment: normalized);
-  }
-}
-
-class ItHardwareRequestApiUnavailable implements Exception {
-  const ItHardwareRequestApiUnavailable();
+  /// Releases the HTTP client if (and only if) this repository's API owns it.
+  /// Safe to call more than once. Borrowers such as the details screen must
+  /// not call it.
+  void close() => _api.close();
 
   @override
-  String toString() => 'IT Request API is not available yet.';
-}
-
-final class PendingItHardwareRequestRepository
-    implements ItHardwareRequestRepository {
-  const PendingItHardwareRequestRepository();
+  Future<List<ItHardwareApprovalItem>> fetchWaiting() => _api.fetchWaiting();
 
   @override
-  Future<List<Map<String, dynamic>>> fetchWaiting() async => const [];
+  Future<ItHardwareApprovalDetail> fetchDetail(int recordId) =>
+      _api.fetchDetail(recordId);
 
   @override
-  Future<ItHardwareRequest> fetchById(String requestId) {
-    return Future<ItHardwareRequest>.error(
-      const ItHardwareRequestApiUnavailable(),
+  Future<void> approve(
+    int recordId, {
+    String? comment,
+    bool commentRequired = false,
+  }) {
+    return _api.approve(
+      recordId,
+      comment: comment,
+      commentRequired: commentRequired,
     );
   }
 
   @override
-  Future<bool> approve(String requestId) {
-    return Future<bool>.error(const ItHardwareRequestApiUnavailable());
+  Future<void> reject(
+    int recordId, {
+    required String comment,
+    bool reasonRequired = true,
+  }) {
+    return _api.reject(
+      recordId,
+      comment: comment,
+      reasonRequired: reasonRequired,
+    );
   }
+}
+
+/// Used while `ENABLE_IT_HARDWARE_API` is off: the IT category stays empty and
+/// no network request is ever made.
+final class DisabledItHardwareApprovalRepository
+    implements ItHardwareApprovalRepository {
+  const DisabledItHardwareApprovalRepository();
+
+  static const ItHardwareApprovalException _unavailable =
+      ItHardwareApprovalException(
+    ItHardwareApprovalErrorKind.server,
+    'IT Hardware approvals are not available yet.',
+    code: 'DISABLED',
+  );
 
   @override
-  Future<bool> reject(String requestId, {required String comment}) {
-    return Future<bool>.error(const ItHardwareRequestApiUnavailable());
+  Future<List<ItHardwareApprovalItem>> fetchWaiting() async => const [];
+
+  @override
+  Future<ItHardwareApprovalDetail> fetchDetail(int recordId) =>
+      Future<ItHardwareApprovalDetail>.error(_unavailable);
+
+  @override
+  Future<void> approve(
+    int recordId, {
+    String? comment,
+    bool commentRequired = false,
+  }) =>
+      Future<void>.error(_unavailable);
+
+  @override
+  Future<void> reject(
+    int recordId, {
+    required String comment,
+    bool reasonRequired = true,
+  }) =>
+      Future<void>.error(_unavailable);
+}
+
+/// Chooses the repository from `ENABLE_IT_HARDWARE_API` (default off).
+///
+/// A client created here is owned by the returned repository and released by
+/// its `close()`; an injected [client] is never closed. The remote repository
+/// talks to the app's single configured API host
+/// ([UrlUtil.baseUrl]) with the signed-in user's token, so the token and the
+/// host always belong to the same environment. [enabled], [client] and
+/// [clientFactory] exist for tests; [clientFactory] creates the client that
+/// the repository then owns (default: `http.Client()`).
+ItHardwareApprovalRepository createItHardwareApprovalRepository({
+  bool? enabled,
+  http.Client? client,
+  @visibleForTesting http.Client Function()? clientFactory,
+}) {
+  if (!(enabled ?? FeatureFlags.enableItHardwareApi)) {
+    return const DisabledItHardwareApprovalRepository();
   }
+  return RemoteItHardwareApprovalRepository(
+    ItHardwareApprovalApi(
+      baseUri: Uri.parse(UrlUtil.baseUrl),
+      client: client ?? (clientFactory ?? http.Client.new)(),
+      ownsClient: client == null,
+      tokenProvider: () => SharedPref.getLoginDataOrNull()?.result?.token,
+    ),
+  );
 }
