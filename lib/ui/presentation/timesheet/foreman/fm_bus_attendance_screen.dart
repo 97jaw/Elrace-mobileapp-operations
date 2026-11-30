@@ -96,7 +96,8 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   /// Ticking and submitting need a complete, healthy answer for the range
   /// and the server switch (`submit_enabled`) turned on.
-  bool _submitAllowed(BusAttendanceDay? day) => day?.canSubmit ?? false;
+  bool _submitAllowed(BusAttendanceDay? day) =>
+      day != null && day.canStage && !day.truncated;
 
   BusAttendanceQuery get _range => BusAttendanceQuery(_from, _to);
 
