@@ -144,7 +144,7 @@ class _ClientsOverdueSummarySectionState
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.poppins(
                         fontSize: 11.5,
-                        color: Colors.white70,
+                        color: ClientsVendorsTheme.labelText,
                       ),
                     ),
                   ],

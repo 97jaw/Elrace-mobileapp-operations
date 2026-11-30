@@ -50,4 +50,10 @@ class ClientsVendorsTheme {
   static const rankOthers = Color(0xFF9AA8BD);
 
   static const iconAccent = Color(0xFF3CC6FC);
+
+  /// Labels / captions: light grey with an electric-blue tint (brighter than
+  /// white70 so they stand out on the glass cards). `labelTextSoft` is the
+  /// quieter variant for hints and section headers.
+  static const labelText = Color(0xFFC4EBFF);
+  static const labelTextSoft = Color(0xFFA6D4EE);
 }

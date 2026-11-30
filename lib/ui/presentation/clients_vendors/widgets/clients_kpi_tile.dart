@@ -98,7 +98,7 @@ class ClientsKpiTile extends StatelessWidget {
                   style: GoogleFonts.poppins(
                     fontSize: 11,
                     fontWeight: FontWeight.w400,
-                    color: Colors.white70,
+                    color: ClientsVendorsTheme.labelText,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -130,7 +130,7 @@ class ClientsKpiTile extends StatelessWidget {
                       style: GoogleFonts.poppins(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w500,
-                        color: captionColor ?? Colors.white70,
+                        color: captionColor ?? ClientsVendorsTheme.labelText,
                       ),
                     ),
                 ],

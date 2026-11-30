@@ -127,7 +127,7 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
               _error!,
               style: GoogleFonts.poppins(
                 fontSize: 12,
-                color: Colors.white70,
+                color: ClientsVendorsTheme.labelText,
               ),
             ),
           ),
@@ -335,7 +335,7 @@ class _ClientPickerSheetState extends State<_ClientPickerSheet> {
                         hintText: 'Search clients…',
                         hintStyle: GoogleFonts.poppins(
                           fontSize: 13,
-                          color: Colors.white54,
+                          color: ClientsVendorsTheme.labelTextSoft,
                         ),
                         prefixIcon: Icon(
                           Icons.search_rounded,
@@ -461,7 +461,7 @@ class _ClientPickerSheetState extends State<_ClientPickerSheet> {
                                     style: GoogleFonts.poppins(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
-                                      color: Colors.white60,
+                                      color: ClientsVendorsTheme.labelTextSoft,
                                     ),
                                   ),
                                 );
@@ -503,7 +503,7 @@ class _ClientPickerSheetState extends State<_ClientPickerSheet> {
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.poppins(
                                     fontSize: 13,
-                                    color: Colors.white70,
+                                    color: ClientsVendorsTheme.labelText,
                                   ),
                                 ),
                               );
@@ -599,7 +599,7 @@ class _ClientPickTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.poppins(
                             fontSize: 10.5,
-                            color: Colors.white60,
+                            color: ClientsVendorsTheme.labelTextSoft,
                           ),
                         ),
                       ],
@@ -755,7 +755,7 @@ class _MetricHalf extends StatelessWidget {
             style: GoogleFonts.poppins(
               fontSize: 11,
               fontWeight: FontWeight.w400,
-              color: Colors.white.withValues(alpha: 0.78),
+              color: ClientsVendorsTheme.labelText,
             ),
           ),
           const SizedBox(height: 4),

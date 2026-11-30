@@ -208,7 +208,7 @@ class _OutstandingInvoicesScreenState extends State<OutstandingInvoicesScreen> {
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
                           fontSize: 11,
-                          color: Colors.white60,
+                          color: ClientsVendorsTheme.labelTextSoft,
                         ),
                       ),
                     );
@@ -312,7 +312,7 @@ class _InvoiceCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.poppins(
                           fontSize: 11,
-                          color: Colors.white70,
+                          color: ClientsVendorsTheme.labelText,
                         ),
                       ),
                     ],
@@ -407,7 +407,7 @@ class _MetaCell extends StatelessWidget {
       children: [
         Text(
           label,
-          style: GoogleFonts.poppins(fontSize: 10, color: Colors.white60),
+          style: GoogleFonts.poppins(fontSize: 10, color: ClientsVendorsTheme.labelTextSoft),
         ),
         const SizedBox(height: 2),
         Text(
@@ -441,7 +441,7 @@ class _MoneyRow extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: GoogleFonts.poppins(fontSize: 11, color: Colors.white70),
+            style: GoogleFonts.poppins(fontSize: 11, color: ClientsVendorsTheme.labelText),
           ),
         ),
         Text(

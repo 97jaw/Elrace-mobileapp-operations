@@ -32,7 +32,7 @@ class ClientsStateMessage extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(fontSize: 13, color: Colors.white70),
+            style: GoogleFonts.poppins(fontSize: 13, color: ClientsVendorsTheme.labelText),
           ),
           if (onRetry != null) ...[
             const SizedBox(height: 8),

@@ -421,7 +421,7 @@ class _Donut extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.poppins(
                     fontSize: 10,
-                    color: Colors.white70,
+                    color: ClientsVendorsTheme.labelText,
                   ),
                 ),
               ],
@@ -705,7 +705,7 @@ class _ToggleButton extends StatelessWidget {
           child: Icon(
             icon,
             size: 19,
-            color: selected ? Colors.white : Colors.white70,
+            color: selected ? Colors.white : ClientsVendorsTheme.labelText,
           ),
         ),
       ),
@@ -789,7 +789,7 @@ class _OverdueByClientSheetState extends State<_OverdueByClientSheet> {
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.poppins(
                               fontSize: 11.5,
-                              color: Colors.white70,
+                              color: ClientsVendorsTheme.labelText,
                             ),
                           ),
                         ],
