@@ -250,7 +250,7 @@ class _TmTimesheetCaptureConfirmSheetBodyState
               if (_needsProject) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: _ProjectReadonlyField(
+                  child: TmConfirmProjectField(
                     project: _project ?? widget.initialProject,
                     onReload: widget.onReloadProjects == null
                         ? null
@@ -266,12 +266,12 @@ class _TmTimesheetCaptureConfirmSheetBodyState
                   children: [
                     if (_captures.isNotEmpty) ...[
                       Expanded(
-                        child: _DateTimeChip(
+                        child: TmDateTimeChip(
                           label: widget.lockedTimes.isEmpty
                               ? 'Start'
                               : 'Camera start',
                           value: _start,
-                          onTap: () => _pickDateTime(
+                          onTap: () => tmPickDateTime(
                             context,
                             _start,
                             (v) => setState(() {
@@ -283,11 +283,11 @@ class _TmTimesheetCaptureConfirmSheetBodyState
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _DateTimeChip(
+                        child: TmDateTimeChip(
                           label:
                               widget.lockedTimes.isEmpty ? 'End' : 'Camera end',
                           value: _end,
-                          onTap: () => _pickDateTime(
+                          onTap: () => tmPickDateTime(
                             context,
                             _end,
                             (v) => setState(() {
@@ -402,31 +402,33 @@ class _TmTimesheetCaptureConfirmSheetBodyState
       },
     );
   }
-
-  static Future<void> _pickDateTime(
-    BuildContext context,
-    DateTime value,
-    ValueChanged<DateTime> onPick,
-  ) async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: value,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
-    );
-    if (date == null || !context.mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(value),
-    );
-    if (time == null || !context.mounted) return;
-    onPick(DateTime(date.year, date.month, date.day, time.hour, time.minute));
-  }
 }
 
-/// Read-only project for this capture session (no picker).
-class _ProjectReadonlyField extends StatelessWidget {
-  const _ProjectReadonlyField({
+/// Date then time picker, shared with the Bus Attendance submit sheet.
+Future<void> tmPickDateTime(
+  BuildContext context,
+  DateTime value,
+  ValueChanged<DateTime> onPick,
+) async {
+  final date = await showDatePicker(
+    context: context,
+    initialDate: value,
+    firstDate: DateTime(2020),
+    lastDate: DateTime(2030),
+  );
+  if (date == null || !context.mounted) return;
+  final time = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay.fromDateTime(value),
+  );
+  if (time == null || !context.mounted) return;
+  onPick(DateTime(date.year, date.month, date.day, time.hour, time.minute));
+}
+
+/// Project row of a confirm sheet; tappable when [onPick] is set.
+class TmConfirmProjectField extends StatelessWidget {
+  const TmConfirmProjectField({
+    super.key,
     required this.project,
     this.onReload,
     this.onNotify,
@@ -594,8 +596,9 @@ class _LockedTimeRow extends StatelessWidget {
   }
 }
 
-class _DateTimeChip extends StatelessWidget {
-  const _DateTimeChip({
+class TmDateTimeChip extends StatelessWidget {
+  const TmDateTimeChip({
+    super.key,
     required this.label,
     required this.value,
     required this.onTap,
@@ -930,11 +933,10 @@ class _TmTimesheetLineEditSheetState extends State<_TmTimesheetLineEditSheet> {
           Row(
             children: [
               Expanded(
-                child: _DateTimeChip(
+                child: TmDateTimeChip(
                   label: 'Start',
                   value: _start,
-                  onTap: () =>
-                      _TmTimesheetCaptureConfirmSheetBodyState._pickDateTime(
+                  onTap: () => tmPickDateTime(
                     context,
                     _start,
                     (value) => setState(() => _start = value),
@@ -943,11 +945,10 @@ class _TmTimesheetLineEditSheetState extends State<_TmTimesheetLineEditSheet> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _DateTimeChip(
+                child: TmDateTimeChip(
                   label: 'End',
                   value: _end,
-                  onTap: () =>
-                      _TmTimesheetCaptureConfirmSheetBodyState._pickDateTime(
+                  onTap: () => tmPickDateTime(
                     context,
                     _end,
                     (value) => setState(() => _end = value),

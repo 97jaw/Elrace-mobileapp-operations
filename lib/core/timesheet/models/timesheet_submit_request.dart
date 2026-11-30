@@ -84,6 +84,7 @@ class TimesheetSubmitRequest {
     required this.dateTime,
     required this.dateTimeEnd,
     this.breakTimeHours = 0,
+    this.unitAmount,
     this.leaveTypeId = false,
     this.coords = const [],
     this.faceAudits = const [],
@@ -97,7 +98,12 @@ class TimesheetSubmitRequest {
   final DateTime date;
   final DateTime dateTime;
   final DateTime dateTimeEnd;
-  final int breakTimeHours;
+
+  /// Break in hours; the server stores it as a float (0.5 steps are fine).
+  final num breakTimeHours;
+
+  /// Hours to record. Null keeps the server default (8).
+  final double? unitAmount;
   final Object leaveTypeId;
 
   /// Per-employee captured coordinates (`x_lat` / `x_long`). Entries without a
@@ -150,6 +156,7 @@ class TimesheetSubmitRequest {
       TimesheetSubmitParams.taskId: TimesheetDefaults.submitTaskIdParam(taskId),
       TimesheetSubmitParams.name: employeeName,
       TimesheetSubmitParams.breakTime: breakTimeHours,
+      if (unitAmount != null) TimesheetSubmitParams.unitAmount: unitAmount,
       TimesheetSubmitParams.leaveTypeId: leaveTypeId,
       TimesheetSubmitParams.employeeIds: employeeIds,
       TimesheetSubmitParams.date: _formatDate(date),

@@ -13,10 +13,9 @@ import 'package:el_race/core/timesheet/services/timesheet_project_access_service
 import 'package:el_race/core/timesheet/services/tm_project_location_notify_service.dart';
 import 'package:el_race/core/widgets/timesheet/timesheet_widgets.dart';
 import 'package:el_race/ui/presentation/home_screen/repository/location_reop.dart';
+import 'package:el_race/ui/presentation/timesheet/foreman/fm_bus_submit_sheet.dart';
 import 'package:el_race/ui/presentation/timesheet/foreman/fm_capture_actions.dart';
-import 'package:el_race/ui/presentation/timesheet/models/timesheet_capture_session_entry.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
-import 'package:el_race/ui/presentation/timesheet/widgets/face_recognition/tm_timesheet_capture_confirm_sheet.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_site_location_dialog.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_paginated_list_view.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_entry_row.dart';
@@ -496,69 +495,34 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     final chosen = _stagedSorted();
     if (chosen.isEmpty) return;
 
-    final captures = <TimesheetCaptureSessionEntry>[];
-    final locked = <TmConfirmLockedTime>[];
+    final lines = <FmBusSubmitLine>[];
     for (final entry in chosen) {
-      if (entry.isBus) {
-        final busIn = _parseBus(entry.busIn);
-        final busOut = _parseBus(entry.busOut);
-        if (busIn == null || busOut == null) {
-          await _showStopped(
-            _nameOf(entry.name),
-            'No times for this labour',
-          );
-          return;
-        }
-        locked.add(
-          TmConfirmLockedTime(
-            name: _nameOf(entry.name),
-            start: busIn,
-            end: busOut,
+      final capture = entry.capture;
+      final busIn = _parseBus(entry.busIn);
+      final busOut = _parseBus(entry.busOut);
+      if (entry.isBus && busIn != null && busOut != null) {
+        lines.add(FmBusSubmitLine(entry: entry, start: busIn, end: busOut));
+      } else if (!entry.isBus && capture != null) {
+        final at = capture.capturedAt;
+        final start = DateTime(at.year, at.month, at.day, at.hour, at.minute);
+        lines.add(
+          FmBusSubmitLine(
+            entry: entry,
+            start: start,
+            end: start.add(const Duration(hours: 9)),
           ),
         );
-        continue;
-      }
-      final capture = entry.capture;
-      if (capture == null) {
+      } else {
         await _showStopped(_nameOf(entry.name), 'No times for this labour');
         return;
       }
-      captures.add(capture);
     }
 
-    final now = DateTime.now();
-    var start = DateTime(now.year, now.month, now.day, now.hour, now.minute)
-        .subtract(const Duration(hours: 9));
-    var end = DateTime(now.year, now.month, now.day, now.hour, now.minute);
-    var breakHours = 1;
-    var selectedProject = _captureActions.projectForSubmit ?? projects.first;
-
-    final confirmed = await TmTimesheetCaptureConfirmSheet.show(
+    final plan = await FmBusSubmitSheet.show(
       context,
-      captures: captures,
-      lockedTimes: locked,
-      enableProjectPicker: true,
-      startDateTime: start,
-      endDateTime: end,
-      breakHours: breakHours,
-      onStartChanged: (value) => start = value,
-      onEndChanged: (value) => end = value,
-      onBreakChanged: (value) => breakHours = value,
+      lines: lines,
       projects: projects,
-      initialProject: selectedProject,
-      onProjectChanged: (project) => selectedProject = project,
-      onRemoveCapture: (entry) {
-        String? key;
-        for (final item in _staged.entries) {
-          if (identical(item.value.capture, entry)) {
-            key = item.key;
-            break;
-          }
-        }
-        if (key == null) return;
-        setState(() => _staged.remove(key));
-        unawaited(_persistStaged());
-      },
+      initialProject: _captureActions.projectForSubmit,
       onReloadProjects: () =>
           TmProjectLocationNotifyService.reloadInProgressProjects(ref),
       onNotifyMissingLocation: (project) =>
@@ -567,17 +531,17 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         project: project,
       ),
     );
-    if (!confirmed || !mounted) return;
+    if (plan == null || !mounted) return;
 
     final remaining = [
-      for (final entry in chosen)
-        if (_staged.containsKey(entry.key)) entry,
+      for (final line in plan.lines)
+        if (_staged.containsKey(line.entry.key)) line,
     ];
     if (remaining.isEmpty) return;
 
     final String taskId;
     try {
-      final task = await _captureActions.resolveCaptureTask(selectedProject.id);
+      final task = await _captureActions.resolveCaptureTask(plan.project.id);
       taskId = task.id;
     } catch (_) {
       if (!mounted) return;
@@ -624,38 +588,26 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       final client = ref.read(timesheetApiClientProvider);
       for (var i = 0; i < remaining.length; i++) {
         if (!mounted) return;
-        final entry = remaining[i];
+        final line = remaining[i];
+        final entry = line.entry;
         final id = entry.employeeId;
         progress.value = 'Submitting ${i + 1}/${remaining.length}';
         final capture = entry.capture;
-        final DateTime rowStart;
-        final DateTime rowEnd;
-        if (entry.isBus &&
-            _parseBus(entry.busIn) != null &&
-            _parseBus(entry.busOut) != null) {
-          rowStart = _parseBus(entry.busIn)!;
-          rowEnd = _parseBus(entry.busOut)!;
-        } else if (capture != null) {
-          rowStart = start;
-          rowEnd = end;
-        } else {
-          failName = _nameOf(entry.name);
-          failMessage = 'No times for this labour';
-          break;
-        }
         final audit = capture == null
             ? null
             : TimesheetSubmitFaceAudit.fromDraft(id, capture.draft);
         final result = await client.submitTimesheet(
           TimesheetSubmitRequest(
-            projectId: selectedProject.id,
+            projectId: plan.project.id,
             taskId: taskId,
             employeeIds: [id],
             employeeName: _nameOf(entry.name),
             date: _workDate(entry.date),
-            dateTime: rowStart,
-            dateTimeEnd: rowEnd,
-            breakTimeHours: breakHours,
+            dateTime: line.start,
+            dateTimeEnd: line.end,
+            breakTimeHours: line.isLeave ? 0 : line.breakHours,
+            unitAmount: line.hours,
+            leaveTypeId: line.leave?.id ?? false,
             coords: capture == null
                 ? const []
                 : [
