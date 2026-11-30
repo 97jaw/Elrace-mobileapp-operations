@@ -279,6 +279,60 @@ class _PressableScaleState extends State<PressableScale> {
   }
 }
 
+/// Glass dropdown used by the Clients filters (year, …).
+class ClientsGlassDropdown<T> extends StatelessWidget {
+  const ClientsGlassDropdown({
+    super.key,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    required this.hint,
+  });
+
+  final T value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?> onChanged;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: items.any((e) => e.value == value) ? value : null,
+          hint: Text(
+            hint,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              color: Colors.white70,
+            ),
+          ),
+          isExpanded: true,
+          icon: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: Colors.white.withValues(alpha: 0.85),
+          ),
+          dropdownColor: const Color(0xFF023F80),
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: Colors.white,
+          ),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
 /// Shared navy stacked background for Clients list screens.
 class ClientsListScaffold extends StatelessWidget {
   const ClientsListScaffold({

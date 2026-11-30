@@ -4,6 +4,7 @@ import 'package:el_race/core/clients_vendors/clients_vendors_route_names.dart';
 import 'package:el_race/ui/presentation/clients_vendors/data/clients_dashboard_repository.dart';
 import 'package:el_race/ui/presentation/clients_vendors/theme/clients_vendors_theme.dart';
 import 'package:el_race/ui/presentation/clients_vendors/widgets/clients_list_chrome.dart';
+import 'package:el_race/ui/presentation/clients_vendors/widgets/clients_overdue_summary_section.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -22,9 +23,12 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
   final _repo = ClientsDashboardRepository();
 
   late int _year;
-  String _scope = 'top3';
+
+  /// `all` (company-wide, default) | `top3` | `client`. The summary tiles
+  /// follow it directly; the chart below only has top3 / client (see [_load]).
+  String _scope = 'all';
   int? _partnerId;
-  String _clientLabel = 'Top 3';
+  String _clientLabel = 'All Clients';
   ClientsDashboardData? _data;
   bool _loading = true;
   String? _error;
@@ -45,7 +49,8 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
     try {
       final data = await _repo.fetchDashboard(
         year: _year,
-        scope: _scope,
+        // /clients/dashboard has no "all" scope; unchanged chart keeps Top 3.
+        scope: _scope == 'all' ? 'top3' : _scope,
         partnerId: _partnerId,
       );
       if (!mounted) return;
@@ -103,9 +108,11 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _FiltersRow(
+        ClientsOverdueSummarySection(
           year: _year,
           years: years,
+          scope: _scope,
+          partnerId: _partnerId,
           clientLabel: _clientLabel,
           onYearChanged: _onYearChanged,
           onClientTap: _openClientPicker,
@@ -133,10 +140,6 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
                 ),
               ),
             ),
-          _TopKpiTile(
-            totalInvoicedFormatted: data.totalInvoicedFormatted,
-          ),
-          const SizedBox(height: 14),
           _ChartCard(
             months: data.months,
             year: _year,
@@ -186,139 +189,6 @@ class _ClientPickResult {
   final String scope;
   final int? partnerId;
   final String label;
-}
-
-class _FiltersRow extends StatelessWidget {
-  const _FiltersRow({
-    required this.year,
-    required this.years,
-    required this.clientLabel,
-    required this.onYearChanged,
-    required this.onClientTap,
-  });
-
-  final int year;
-  final List<int> years;
-  final String clientLabel;
-  final ValueChanged<int?> onYearChanged;
-  final VoidCallback onClientTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          flex: 2,
-          child: _GlassDropdown<int>(
-            value: year,
-            hint: 'Year',
-            items: [
-              for (final y in years)
-                DropdownMenuItem(
-                  value: y,
-                  child: Text('$y'),
-                ),
-            ],
-            onChanged: onYearChanged,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          flex: 3,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onClientTap,
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        clientLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: Colors.white.withValues(alpha: 0.85),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _GlassDropdown<T> extends StatelessWidget {
-  const _GlassDropdown({
-    required this.value,
-    required this.items,
-    required this.onChanged,
-    required this.hint,
-  });
-
-  final T value;
-  final List<DropdownMenuItem<T>> items;
-  final ValueChanged<T?> onChanged;
-  final String hint;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: items.any((e) => e.value == value) ? value : null,
-          hint: Text(
-            hint,
-            style: GoogleFonts.poppins(
-              fontSize: 12,
-              color: Colors.white70,
-            ),
-          ),
-          isExpanded: true,
-          icon: Icon(
-            Icons.keyboard_arrow_down_rounded,
-            color: Colors.white.withValues(alpha: 0.85),
-          ),
-          dropdownColor: const Color(0xFF023F80),
-          style: GoogleFonts.poppins(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: Colors.white,
-          ),
-          items: items,
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
 }
 
 /// Draggable bottom sheet: Top 3 + paginated searchable client list.
@@ -523,7 +393,7 @@ class _ClientPickerSheetState extends State<_ClientPickerSheet> {
                         child: ListView.builder(
                           controller: scrollController,
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-                          itemCount: (showShortcuts ? 2 : 0) +
+                          itemCount: (showShortcuts ? 3 : 0) +
                               _items.length +
                               (showEmpty ? 1 : 0) +
                               (showFooter ? 1 : 0),
@@ -531,6 +401,38 @@ class _ClientPickerSheetState extends State<_ClientPickerSheet> {
                             var i = index;
                             if (showShortcuts) {
                               if (i == 0) {
+                                return _ClientPickTile(
+                                  title: 'All Clients',
+                                  subtitle: 'Company-wide, every client',
+                                  selected: widget.selectedScope == 'all',
+                                  leading: Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.12),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.22),
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.groups_rounded,
+                                      color: ClientsVendorsTheme.iconAccent,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  onTap: () => Navigator.pop(
+                                    context,
+                                    const _ClientPickResult(
+                                      scope: 'all',
+                                      label: 'All Clients',
+                                    ),
+                                  ),
+                                );
+                              }
+                              if (i == 1) {
                                 return _ClientPickTile(
                                   title: 'Top 3',
                                   subtitle: widget.topClients.isEmpty
@@ -566,7 +468,7 @@ class _ClientPickerSheetState extends State<_ClientPickerSheet> {
                                   ),
                                 );
                               }
-                              if (i == 1) {
+                              if (i == 2) {
                                 return Padding(
                                   padding:
                                       const EdgeInsets.fromLTRB(8, 14, 8, 8),
@@ -580,7 +482,7 @@ class _ClientPickerSheetState extends State<_ClientPickerSheet> {
                                   ),
                                 );
                               }
-                              i -= 2;
+                              i -= 3;
                             }
 
                             if (i < _items.length) {
@@ -729,94 +631,6 @@ class _ClientPickTile extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TopKpiTile extends StatelessWidget {
-  const _TopKpiTile({required this.totalInvoicedFormatted});
-
-  final String totalInvoicedFormatted;
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.identity()
-        ..setEntry(3, 2, 0.0014)
-        ..rotateX(0.035),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              ClientsVendorsTheme.cardGradientTopAlt,
-              ClientsVendorsTheme.cardGradientBottomAlt,
-            ],
-          ),
-          // Uniform border color required when using borderRadius.
-          border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-          boxShadow: [
-            BoxShadow(
-              color: ClientsVendorsTheme.cardGradientBottomAlt
-                  .withValues(alpha: 0.50),
-              blurRadius: 22,
-              offset: const Offset(0, 14),
-              spreadRadius: -6,
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.28),
-              blurRadius: 12,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.12),
-              ),
-              child: const Icon(
-                Icons.insights_rounded,
-                color: ClientsVendorsTheme.iconAccent,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Total Invoiced',
-                    style: GoogleFonts.poppins(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.white70,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    totalInvoicedFormatted,
-                    style: GoogleFonts.poppins(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

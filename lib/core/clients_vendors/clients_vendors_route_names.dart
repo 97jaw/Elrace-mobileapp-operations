@@ -14,12 +14,21 @@ class OutstandingInvoicesArgs {
     this.month,
     this.partnerId,
     this.partnerName,
+    this.status,
+    this.scope,
   });
 
   final int? year;
   final int? month;
   final int? partnerId;
   final String? partnerName;
+
+  /// `overdue` | `invoiced` | `paid` opens the summary-tile list
+  /// (`/api/clients/invoices`). Null keeps the original outstanding list.
+  final String? status;
+
+  /// `all` | `top3` | `client` — only used together with [status].
+  final String? scope;
 }
 
 class VendorBillsArgs {
