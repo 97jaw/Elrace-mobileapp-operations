@@ -16,7 +16,6 @@ class BusStagedEntry {
     required this.source,
     required this.empId,
     required this.name,
-    required this.stagedAt,
     this.image,
     this.busIn,
     this.busOut,
@@ -35,7 +34,6 @@ class BusStagedEntry {
   final String empId;
   final String name;
   final String? image;
-  final DateTime stagedAt;
 
   /// Bus times (Dubai `YYYY-MM-DD HH:MM:SS`). Null for camera rows.
   final String? busIn;
@@ -58,7 +56,6 @@ class BusStagedEntry {
     BusAttendanceRow row, {
     required String date,
     required BusStagedSource source,
-    required DateTime now,
     TimesheetCaptureSessionEntry? capture,
   }) {
     final isBus = source == BusStagedSource.bus;
@@ -69,7 +66,6 @@ class BusStagedEntry {
       empId: row.empId,
       name: row.name,
       image: row.image,
-      stagedAt: now,
       busIn: isBus ? row.busIn : null,
       busOut: isBus ? row.busOut : null,
       hours: isBus ? row.hours : null,
@@ -90,7 +86,6 @@ class BusStagedEntry {
       empId: empId,
       name: name,
       image: image,
-      stagedAt: stagedAt,
       busIn: busIn,
       busOut: busOut,
       hours: hours,
@@ -122,7 +117,6 @@ class BusStagedEntry {
       'emp_id': empId,
       'name': name,
       if (image != null) 'image': image,
-      'staged_at': stagedAt.toIso8601String(),
       if (busIn != null) 'bus_in': busIn,
       if (busOut != null) 'bus_out': busOut,
       if (hours != null) 'hours': hours,
@@ -155,8 +149,6 @@ class BusStagedEntry {
       empId: json['emp_id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       image: json['image']?.toString(),
-      stagedAt: DateTime.tryParse(json['staged_at']?.toString() ?? '') ??
-          DateTime.now(),
       busIn: json['bus_in']?.toString(),
       busOut: json['bus_out']?.toString(),
       hours: hoursRaw is num
@@ -173,16 +165,12 @@ class BusStagedReconcile {
   const BusStagedReconcile({
     required this.entries,
     required this.changed,
-    this.dropped = const [],
   });
 
   final List<BusStagedEntry> entries;
 
   /// True when an entry was dropped or took new server times.
   final bool changed;
-
-  /// Keys dropped because the server shows them submitted or incomplete.
-  final List<String> dropped;
 }
 
 /// Re-applies [staged] to a fresh [day] covering [from]..[to] (inclusive).
@@ -205,7 +193,6 @@ BusStagedReconcile reconcileBusStaged({
   }
 
   final kept = <BusStagedEntry>[];
-  final dropped = <String>[];
   var changed = false;
   for (final entry in staged) {
     final inRange =
@@ -216,7 +203,6 @@ BusStagedReconcile reconcileBusStaged({
       continue;
     }
     if (row.isSubmitted) {
-      dropped.add(entry.key);
       changed = true;
       continue;
     }
@@ -225,7 +211,6 @@ BusStagedReconcile reconcileBusStaged({
       continue;
     }
     if (!row.isComplete) {
-      dropped.add(entry.key);
       changed = true;
       continue;
     }
@@ -244,5 +229,5 @@ BusStagedReconcile reconcileBusStaged({
     );
     changed = true;
   }
-  return BusStagedReconcile(entries: kept, changed: changed, dropped: dropped);
+  return BusStagedReconcile(entries: kept, changed: changed);
 }

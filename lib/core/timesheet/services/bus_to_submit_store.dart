@@ -65,15 +65,9 @@ abstract final class BusToSubmitStore {
     await prefs.setString(
       _key(foremanKey),
       jsonEncode({
-        'saved_at': DateTime.now().toIso8601String(),
         'entries': [for (final entry in entries) entry.toJson()],
       }),
     );
-  }
-
-  static Future<void> clear(String foremanKey) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key(foremanKey));
   }
 
   /// Entries whose work date is still inside the submit window.
