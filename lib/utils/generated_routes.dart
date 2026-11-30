@@ -87,6 +87,8 @@ import '../ui/presentation/timesheet/live_location_map.dart';
 import '../ui/presentation/timesheet/project_chat_entry.dart';
 import '../ui/presentation/timesheet/site_photos_gallery.dart';
 import '../ui/presentation/timesheet/foreman/fm_timesheet_print_report_screen.dart';
+import '../ui/presentation/timesheet/foreman/fm_bus_attendance_screen.dart';
+import '../ui/presentation/timesheet/foreman/fm_timesheet_submitted_list_screen.dart';
 import '../ui/presentation/timesheet/foreman/fm_timesheet_records_screen.dart';
 import '../ui/presentation/timesheet/site_report_form.dart';
 import '../ui/presentation/timesheet/site_management_module_entry_screen.dart';
@@ -363,6 +365,14 @@ class OnGeneratedRoutes {
       case TimesheetRouteNames.foremanTasksHub:
         return CupertinoPageRoute(
           builder: (_) => const FmTasksHubScreen(),
+        );
+      case TimesheetRouteNames.foremanBusAttendance:
+        return CupertinoPageRoute(
+          builder: (_) => const FmBusAttendanceScreen(),
+        );
+      case TimesheetRouteNames.foremanMyTimesheets:
+        return CupertinoPageRoute(
+          builder: (_) => const FmTimesheetSubmittedListScreen(),
         );
       case TimesheetRouteNames.foremanTimesheetRecords:
         final args = settings.arguments;

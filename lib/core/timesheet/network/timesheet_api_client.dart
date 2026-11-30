@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:el_race/core/services/device_details_headers.dart';
+import 'package:el_race/core/timesheet/models/bus_attendance_row.dart';
 import 'package:el_race/core/timesheet/models/timesheet_foreman_summary.dart';
 import 'package:el_race/core/timesheet/models/timesheet_model_parsers.dart'
     show tmIntOrNullFromJson;
@@ -90,6 +91,7 @@ class TimesheetApiClient {
     required String role,
     bool hrWideScope = false,
     String status = 'in_progress',
+
     /// When false (foreman home), skip server-side completed_count work.
     bool includeCompletedCount = true,
   }) async {
@@ -350,6 +352,28 @@ class TimesheetApiClient {
     }
   }
 
+  /// Whether the camera must wait for a located site.
+  ///
+  /// Read on each capture. A missing key, or a failed call, keeps the gate on.
+  Future<bool> fetchCaptureLocationRequired() async {
+    if (!_useLiveOdoo) return true;
+    try {
+      final body = await _transport.postJsonRpc(
+        TimesheetOdooApiCatalog.submitPolicy,
+        params: _scoped(const <String, dynamic>{}),
+      );
+      final result = _transport.parseResult(body, debugLabel: 'submit_policy');
+      final data = _unwrapOdooSuccessMap(result);
+      if (data == null || !data.containsKey('capture_location_required')) {
+        return true;
+      }
+      return _captureLocationRequired(data['capture_location_required']);
+    } catch (error) {
+      debugPrint('TimesheetApiClient.fetchCaptureLocationRequired: $error');
+      return true;
+    }
+  }
+
   /// Per-foreman submission summary for a project (Site Management monitor).
   ///
   /// Backed by the new `/timesheet/project_foremen_summary` endpoint. Returns an
@@ -594,8 +618,9 @@ class TimesheetApiClient {
   // ---------------------------------------------------------------------------
 
   Future<TimesheetSubmitResult> submitTimesheet(
-    TimesheetSubmitRequest request,
-  ) async {
+    TimesheetSubmitRequest request, {
+    bool forceReal = false,
+  }) async {
     if (useMockSubmit || !_transport.hasSession) {
       await Future<void>.delayed(const Duration(milliseconds: 280));
       return TimesheetSubmitResult(
@@ -621,6 +646,7 @@ class TimesheetApiClient {
       final response = await _transport.postJsonRpc(
         TimesheetOdooApiCatalog.submitTimesheet,
         params: request.toJsonRpcParams(appVersion: appVersion),
+        forceReal: forceReal,
       );
       final result = _transport.parseResult(response, debugLabel: 'submit');
       if (result is Map && result['success'] == true) {
@@ -738,6 +764,85 @@ class TimesheetApiClient {
   // ---------------------------------------------------------------------------
   // Live Odoo loaders
   // ---------------------------------------------------------------------------
+
+  /// Bus punches for the foreman's team across an inclusive Dubai range.
+  ///
+  /// Sends `date` as well as `date_from` / `date_to` so a server that only
+  /// knows the single day still answers a one-day request. Receive timeout
+  /// is 45s because the proxy may page the bus API.
+  Future<BusAttendanceDay> fetchBusAttendance(
+    DateTime from,
+    DateTime to,
+  ) async {
+    final start = DateTime(from.year, from.month, from.day);
+    var end = DateTime(to.year, to.month, to.day);
+    if (end.isBefore(start)) end = start;
+    final day = start;
+    if (!_useLiveOdoo) {
+      return BusAttendanceDay.error(
+        date: day,
+        code: 'BUS_ERROR',
+        message: 'Not signed in',
+      );
+    }
+    try {
+      final body = await _transport.postJsonRpc(
+        TimesheetOdooApiCatalog.busAttendance,
+        params: _scoped(<String, dynamic>{
+          'date': _formatDate(start),
+          'date_from': _formatDate(start),
+          'date_to': _formatDate(end),
+        }),
+        receiveTimeout: const Duration(seconds: 45),
+      );
+      final result = body['result'];
+      if (result is Map) {
+        final status = result['status']?.toString();
+        if (status == 'disabled') {
+          return BusAttendanceDay.disabled(day);
+        }
+        if (status == 'error') {
+          return BusAttendanceDay.error(
+            date: day,
+            code: result['code']?.toString() ?? 'BUS_ERROR',
+            message: result['message']?.toString() ?? 'Bus attendance failed',
+          );
+        }
+        final data = result['data'];
+        if (data is Map) {
+          return BusAttendanceDay.fromJson(Map<String, dynamic>.from(data));
+        }
+      }
+      if (body['error'] != null) {
+        final message = body['error']?.toString() ?? 'Bus attendance failed';
+        return BusAttendanceDay.error(
+          date: day,
+          code: 'BUS_ERROR',
+          message: message,
+        );
+      }
+      return BusAttendanceDay.error(
+        date: day,
+        code: 'BUS_ERROR',
+        message: 'Bus attendance failed',
+      );
+    } on DioException catch (error) {
+      final timedOut = error.type.name.toLowerCase().contains('timeout');
+      return BusAttendanceDay.error(
+        date: day,
+        code: timedOut ? 'BUS_TIMEOUT' : 'BUS_ERROR',
+        message: timedOut
+            ? 'Bus attendance timed out'
+            : (error.message ?? 'Bus attendance failed'),
+      );
+    } on TimesheetOdooException catch (error) {
+      return BusAttendanceDay.error(
+        date: day,
+        code: 'BUS_ERROR',
+        message: error.message,
+      );
+    }
+  }
 
   /// Live `hr.employee` x_labor_ids / x_foreman_ids (+ member cards).
   Future<TimesheetHrEmployeeScope> fetchMyHrScope() async {
@@ -892,9 +997,7 @@ class TimesheetApiClient {
         final result =
             _transport.parseResult(body, debugLabel: 'site_projects');
         final rows = _transport.parseMapList(result, key: 'data');
-        if (includeCompletedCount &&
-            result is Map &&
-            status == 'in_progress') {
+        if (includeCompletedCount && result is Map && status == 'in_progress') {
           _siteCompletedCount =
               tmIntOrNullFromJson(result['completed_count']) ?? 0;
         } else if (!includeCompletedCount) {
@@ -1045,6 +1148,7 @@ class TimesheetApiClient {
     required DateTime fromDate,
     required DateTime toDate,
     Set<int>? allowedLaborEmployeeIds,
+    bool forceReal = false,
   }) async {
     if (!_useLiveOdoo) return const [];
     if (projectId.trim().isEmpty) return const [];
@@ -1055,6 +1159,7 @@ class TimesheetApiClient {
         fromDate: fromDate,
         toDate: toDate,
         employeeIds: allowedLaborEmployeeIds,
+        forceReal: forceReal,
       );
       if (rows.isNotEmpty ||
           allowedLaborEmployeeIds == null ||
@@ -1073,6 +1178,7 @@ class TimesheetApiClient {
       fromDate: fromDate,
       toDate: toDate,
       allowedLaborEmployeeIds: allowedLaborEmployeeIds,
+      forceReal: forceReal,
     );
   }
 
@@ -1081,6 +1187,7 @@ class TimesheetApiClient {
     required DateTime fromDate,
     required DateTime toDate,
     Set<int>? employeeIds,
+    bool forceReal = false,
   }) async {
     final projectIdParam = int.tryParse(projectId.trim()) ?? projectId.trim();
     final params = <String, dynamic>{
@@ -1094,6 +1201,7 @@ class TimesheetApiClient {
     final body = await _transport.postJsonRpc(
       TimesheetOdooApiCatalog.projectTimesheetsList,
       params: params,
+      forceReal: forceReal,
     );
     final result =
         _transport.parseResult(body, debugLabel: 'project/timesheets/list');
@@ -1105,6 +1213,7 @@ class TimesheetApiClient {
     required DateTime fromDate,
     required DateTime toDate,
     Set<int>? allowedLaborEmployeeIds,
+    bool forceReal = false,
   }) async {
     final tasksEnv = await getProjectTasks(projectId: projectId);
     final tasks = List<Task>.from(tasksEnv.data ?? const <Task>[]);
@@ -1136,6 +1245,7 @@ class TimesheetApiClient {
           taskId: task.id,
           fromDate: fromDate,
           toDate: toDate,
+          forceReal: forceReal,
         );
         for (final row in rows) {
           final rowId = row['id']?.toString() ?? '';
@@ -1174,6 +1284,7 @@ class TimesheetApiClient {
     required DateTime fromDate,
     required DateTime toDate,
     DateTime? filterToSingleDay,
+    bool forceReal = false,
   }) async {
     final taskIdParam = TimesheetDefaults.tryParseOdooInt(taskId);
     if (taskIdParam == null) return const [];
@@ -1184,6 +1295,7 @@ class TimesheetApiClient {
         'from_date': _formatDate(fromDate),
         'to_date': _formatDate(toDate),
       },
+      forceReal: forceReal,
     );
     final result =
         _transport.parseResult(body, debugLabel: 'task/timesheets/list');
@@ -1429,4 +1541,11 @@ class TimesheetApiClient {
       }),
     ];
   }
+}
+
+bool _captureLocationRequired(Object? raw) {
+  if (raw is bool) return raw;
+  final text = raw?.toString().trim().toLowerCase() ?? '';
+  if (text == 'false' || text == '0' || text == 'no') return false;
+  return true;
 }

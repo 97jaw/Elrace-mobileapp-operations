@@ -1,8 +1,12 @@
 import 'package:el_race/core/theme/timesheet_module_theme.dart';
 import 'package:el_race/core/timesheet/models/timesheet_models.dart';
+import 'package:el_race/core/timesheet/models/timesheet_submit_request.dart';
+import 'package:el_race/core/timesheet/network/timesheet_odoo_transport.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_data_providers.dart';
+import 'package:el_race/core/timesheet/services/timesheet_acting_guard.dart';
 import 'package:el_race/core/widgets/timesheet/timesheet_widgets.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/face_recognition/tm_timesheet_capture_confirm_sheet.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_paginated_list_view.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_entry_row.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +25,8 @@ class FmTimesheetSubmittedListScreen extends ConsumerStatefulWidget {
 
 class _FmTimesheetSubmittedListScreenState
     extends ConsumerState<FmTimesheetSubmittedListScreen> {
+  static const _pageSize = 20;
+
   late DateTime _from;
   late DateTime _to;
   List<Map<String, dynamic>> _rows = const [];
@@ -43,46 +49,57 @@ class _FmTimesheetSubmittedListScreenState
     });
     try {
       final buckets = await ref.read(timesheetProjectBucketsProvider.future);
-      final projects = <Project>[
-        ...buckets.inProgress,
-        if (buckets.inProgress.isEmpty) ...buckets.completed,
-      ];
-      if (projects.isEmpty) {
-        if (!mounted) return;
-        setState(() {
-          _rows = const [];
-          _loading = false;
-        });
-        return;
+      final seenProjects = <String>{};
+      final projects = <Project>[];
+      for (final project in [...buckets.inProgress, ...buckets.completed]) {
+        if (seenProjects.add(project.id)) projects.add(project);
       }
       final client = ref.read(timesheetApiClientProvider);
-      final collected = <Map<String, dynamic>>[];
-      final seenIds = <String>{};
-      for (final project in projects.take(8)) {
+      final byId = <String, Map<String, dynamic>>{};
+      String? failure;
+      var loaded = 0;
+      for (final project in projects) {
         try {
           final rows = await client.fetchProjectTimesheetRowsForRange(
             projectId: project.id,
             fromDate: _from,
             toDate: _to,
+            forceReal: true,
           );
+          loaded++;
           for (final row in rows) {
-            final id = row['id']?.toString() ?? '';
-            if (id.isNotEmpty && !seenIds.add(id)) continue;
-            collected.add(row);
+            final id = '${row['id']}';
+            if (id.isEmpty) continue;
+            byId[id] = row;
           }
-        } catch (_) {}
+        } catch (error) {
+          failure ??= error is TimesheetOdooException
+              ? error.message
+              : 'Could not load timesheets';
+        }
       }
-      collected.sort((a, b) {
-        final da = a['date']?.toString() ?? '';
-        final db = b['date']?.toString() ?? '';
-        return db.compareTo(da);
-      });
       if (!mounted) return;
+      if (projects.isNotEmpty && loaded == 0) {
+        setState(() {
+          _rows = const [];
+          _loading = false;
+          _error = (failure ?? '').trim().isEmpty
+              ? 'Could not load timesheets'
+              : failure;
+        });
+        return;
+      }
+      final rows = byId.values.toList()
+        ..sort((a, b) {
+          final byDate = '${b['date']}'.compareTo('${a['date']}');
+          if (byDate != 0) return byDate;
+          return '${b['id']}'.compareTo('${a['id']}');
+        });
       setState(() {
-        _rows = collected;
+        _rows = rows;
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -95,11 +112,15 @@ class _FmTimesheetSubmittedListScreenState
     final picked = await showDatePicker(
       context: context,
       initialDate: _from,
-      firstDate: DateTime(2020),
-      lastDate: _to,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
     );
-    if (picked == null) return;
-    setState(() => _from = DateTime(picked.year, picked.month, picked.day));
+    if (picked == null || !mounted) return;
+    final day = DateTime(picked.year, picked.month, picked.day);
+    setState(() {
+      _from = day;
+      if (_to.isBefore(_from)) _to = _from;
+    });
     await _load();
   }
 
@@ -107,19 +128,92 @@ class _FmTimesheetSubmittedListScreenState
     final picked = await showDatePicker(
       context: context,
       initialDate: _to,
-      firstDate: _from,
-      lastDate: DateTime(2030),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
     );
-    if (picked == null) return;
-    setState(() => _to = DateTime(picked.year, picked.month, picked.day));
+    if (picked == null || !mounted) return;
+    final day = DateTime(picked.year, picked.month, picked.day);
+    setState(() {
+      _to = day;
+      if (_from.isAfter(_to)) _from = _to;
+    });
     await _load();
+  }
+
+  bool _canEdit(Map<String, dynamic> row) {
+    final stamp = _parseStamp(row['create_date']?.toString()) ??
+        _parseStamp(row['date']?.toString());
+    if (stamp == null) return false;
+    return !DateTime.now().isAfter(stamp.add(const Duration(days: 5)));
+  }
+
+  Future<void> _edit(Map<String, dynamic> row) async {
+    if (TimesheetActingGuard.blockWrite(
+      context,
+      ref,
+      action: 'Editing a timesheet',
+    )) {
+      return;
+    }
+    final id = int.tryParse('${row['id']}');
+    final employeeId = int.tryParse('${row['employee_id']}');
+    final start = _parseStamp(row['date_time']?.toString());
+    final end = _parseStamp(row['date_time_end']?.toString());
+    final workDate = _parseStamp(row['date']?.toString());
+    if (id == null ||
+        employeeId == null ||
+        start == null ||
+        end == null ||
+        workDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This timesheet cannot be edited')),
+      );
+      return;
+    }
+    final name = row['employee']?.toString().trim().isNotEmpty == true
+        ? row['employee'].toString()
+        : (row['name']?.toString() ?? 'Timesheet');
+    final breakRaw = row['break_time'];
+    final breakHours =
+        breakRaw is num ? breakRaw.round() : int.tryParse('$breakRaw') ?? 0;
+
+    await TmTimesheetLineEditSheet.show(
+      context,
+      title: name,
+      start: start,
+      end: end,
+      breakHours: breakHours,
+      onSave: (newStart, newEnd, newBreak) async {
+        final result =
+            await ref.read(timesheetApiClientProvider).submitTimesheet(
+                  TimesheetSubmitRequest(
+                    id: id,
+                    projectId: '${row['project_id']}',
+                    taskId: '${row['task_id']}',
+                    employeeIds: [employeeId],
+                    employeeName: name,
+                    date: DateTime(workDate.year, workDate.month, workDate.day),
+                    dateTime: newStart,
+                    dateTimeEnd: newEnd,
+                    breakTimeHours: newBreak,
+                  ),
+                  forceReal: true,
+                );
+        if (!result.success) {
+          final message = (result.message ?? '').trim();
+          return message.isEmpty ? 'Submission failed' : message;
+        }
+        if (mounted) await _load();
+        return null;
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final fmt = DateFormat('dd MMM yyyy');
     return TmScaffold(
-      glassTitle: 'Timesheet records',
+      glassTitle: 'My Timesheets',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -159,22 +253,69 @@ class _FmTimesheetSubmittedListScreenState
             )
           else if (_rows.isEmpty)
             const Expanded(
-              child: TimesheetEmptyState(message: 'No timesheets in this range'),
+              child:
+                  TimesheetEmptyState(message: 'No timesheets in this range'),
             )
           else
             Expanded(
-              child: TmPaginatedListView(
-                itemCount: _rows.length,
-                itemSpacing: 0,
-                padding: const EdgeInsets.only(bottom: 24),
-                itemBuilder: (context, index) => TmTimesheetEntryRow(
-                  row: _rows[index],
-                  index: index + 1,
-                  homeLight: true,
+              child: RefreshIndicator(
+                color: TimesheetModuleColors.accent,
+                onRefresh: _load,
+                child: TmPaginatedListView(
+                  key: ValueKey(
+                      '${_from.toIso8601String()}|${_to.toIso8601String()}'),
+                  itemCount: _rows.length,
+                  pageSize: _pageSize,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.only(bottom: 24),
+                  itemBuilder: (context, index) {
+                    final row = _rows[index];
+                    return TmTimesheetEntryRow(
+                      row: row,
+                      index: index + 1,
+                      homeLight: true,
+                      trailing: _canEdit(row)
+                          ? _EditChip(onTap: () => _edit(row))
+                          : null,
+                    );
+                  },
                 ),
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+DateTime? _parseStamp(String? raw) {
+  if (raw == null) return null;
+  final text = raw.trim();
+  if (text.isEmpty || text == 'false') return null;
+  return DateTime.tryParse(text.replaceFirst(' ', 'T'));
+}
+
+class _EditChip extends StatelessWidget {
+  const _EditChip({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: TimesheetModuleColors.accent,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(40, 32),
+      ),
+      child: Text(
+        'Edit',
+        style: TimesheetModuleTypography.caption().copyWith(
+          color: TimesheetModuleColors.accent,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }

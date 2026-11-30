@@ -15,6 +15,10 @@ abstract final class TimesheetRouteNames {
   static const String foremanTasksHub = '/timesheet/foreman/tasks_hub';
   static const String foremanTimesheetRecords =
       '/timesheet/foreman/timesheet_records';
+  static const String foremanBusAttendance =
+      '/timesheet/foreman/bus_attendance';
+  static const String foremanMyTimesheets =
+      '/timesheet/foreman/my_timesheets';
   static const String laborTransferList = '/timesheet/labor_transfer';
   static const String laborTransferNew = '/timesheet/labor_transfer/new';
   static const String laborTransferDetail = '/timesheet/labor_transfer/detail';

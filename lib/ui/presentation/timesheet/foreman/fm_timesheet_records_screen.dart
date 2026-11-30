@@ -235,92 +235,91 @@ class _FmTimesheetRecordsScreenState
 
   Widget _buildRecordsBody(DateFormat dateFmt) {
     return _loadingRoster
-          ? const TimesheetLoadingState(style: TimesheetLoadingStyle.list)
-          : _roster.isEmpty
-              ? TimesheetErrorState(
-                  message: _error ??
-                      'No labors returned from /timesheet/labor_list or '
-                      '/employee/list. Deploy backend endpoint and retry.',
-                  warm: true,
-                  onRetry: _retryLoadRoster,
-                )
-              : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  color: TimesheetModuleColors.glassSurface,
-                  padding: const EdgeInsets.fromLTRB(
-                    TimesheetModuleLayout.screenPaddingH,
-                    TimesheetModuleLayout.cardSpacing,
-                    TimesheetModuleLayout.screenPaddingH,
-                    TimesheetModuleLayout.cardSpacing,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '${dateFmt.format(_from)} – ${dateFmt.format(_to)}',
-                        style: TimesheetModuleTypography.cardTitle().copyWith(
-                          color: TimesheetModuleColors.ink,
-                        ),
-                      ),
-                      Text(
-                        _selected.isEmpty
-                            ? 'No employees selected (max 30)'
-                            : '${_selected.length} of 30 selected',
-                        style: TimesheetModuleTypography.caption().copyWith(
-                          color: TimesheetModuleColors.warmMuted,
-                        ),
-                      ),
-                      const SizedBox(height: TimesheetModuleLayout.cardSpacing),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TmSecondaryButton(
-                              label: 'Date range',
-                              icon: PhosphorIcons.calendar(),
-                              warm: true,
-                              onPressed: _generating ? null : _pickRange,
-                            ),
+        ? const TimesheetLoadingState(style: TimesheetLoadingStyle.list)
+        : _roster.isEmpty
+            ? TimesheetErrorState(
+                message: _error ??
+                    'No labors returned from /timesheet/labor_list or '
+                        '/employee/list. Deploy backend endpoint and retry.',
+                warm: true,
+                onRetry: _retryLoadRoster,
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    color: TimesheetModuleColors.glassSurface,
+                    padding: const EdgeInsets.fromLTRB(
+                      TimesheetModuleLayout.screenPaddingH,
+                      TimesheetModuleLayout.cardSpacing,
+                      TimesheetModuleLayout.screenPaddingH,
+                      TimesheetModuleLayout.cardSpacing,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${dateFmt.format(_from)} – ${dateFmt.format(_to)}',
+                          style: TimesheetModuleTypography.cardTitle().copyWith(
+                            color: TimesheetModuleColors.ink,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TmSecondaryButton(
-                              label: 'Download',
-                              icon: PhosphorIcons.downloadSimple(),
-                              warm: true,
-                              onPressed: _pdfBytes == null || _generating
-                                  ? null
-                                  : _downloadPdf,
+                        ),
+                        Text(
+                          _selected.isEmpty
+                              ? 'No employees selected (max 30)'
+                              : '${_selected.length} of 30 selected',
+                          style: TimesheetModuleTypography.caption().copyWith(
+                            color: TimesheetModuleColors.warmMuted,
+                          ),
+                        ),
+                        const SizedBox(
+                            height: TimesheetModuleLayout.cardSpacing),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TmSecondaryButton(
+                                label: 'Date range',
+                                icon: PhosphorIcons.calendar(),
+                                warm: true,
+                                onPressed: _generating ? null : _pickRange,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TmSecondaryButton(
+                                label: 'Download',
+                                icon: PhosphorIcons.downloadSimple(),
+                                warm: true,
+                                onPressed: _pdfBytes == null || _generating
+                                    ? null
+                                    : _downloadPdf,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (widget.projectId != null) ...[
+                          const SizedBox(
+                            height: TimesheetModuleLayout.cardSpacing,
+                          ),
+                          TmTaskRow(
+                            title: 'Site reports',
+                            subtitle: 'Open site reports for this project',
+                            icon: PhosphorIcons.clipboardText(),
+                            onTap: () => Navigator.of(context).pushNamed(
+                              TimesheetRouteNames.projectDetail,
+                              arguments: TimesheetProjectArgs(
+                                projectId: widget.projectId!,
+                                projectName: widget.projectName,
+                              ),
                             ),
                           ),
                         ],
-                      ),
-                      if (widget.projectId != null) ...[
-                        const SizedBox(
-                          height: TimesheetModuleLayout.cardSpacing,
-                        ),
-                        TmTaskRow(
-                          title: 'Site reports',
-                          subtitle: 'Open site reports for this project',
-                          icon: PhosphorIcons.clipboardText(),
-                          onTap: () => Navigator.of(context).pushNamed(
-                            TimesheetRouteNames.projectDetail,
-                            arguments: TimesheetProjectArgs(
-                              projectId: widget.projectId!,
-                              projectName: widget.projectName,
-                            ),
-                          ),
-                        ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _buildPdfBody(),
-                ),
-              ],
-            );
+                  Expanded(child: _buildPdfBody()),
+                ],
+              );
   }
 
   Widget _buildPdfBody() {
@@ -337,8 +336,7 @@ class _FmTimesheetRecordsScreenState
     final bytes = _pdfBytes;
     if (bytes == null) {
       return TimesheetErrorState(
-        message:
-            'Select up to 30 employees (toolbar icon), then tap Print',
+        message: 'Select up to 30 employees (toolbar icon), then tap Print',
         warm: true,
         onRetry: _pickEmployees,
       );

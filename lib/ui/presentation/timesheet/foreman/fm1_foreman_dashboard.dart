@@ -4,37 +4,30 @@ import 'package:el_race/core/site_management/face_recognition/profile_photo_face
 import 'package:el_race/core/theme/timesheet_module_theme.dart';
 import 'package:el_race/core/timesheet/models/labor_transfer_models.dart';
 import 'package:el_race/core/timesheet/models/timesheet_models.dart';
-import 'package:el_race/core/timesheet/models/timesheet_submit_request.dart';
 import 'package:el_race/core/timesheet/models/timesheet_team_member.dart';
 import 'package:el_race/core/timesheet/providers/labor_transfer_providers.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_data_providers.dart';
+import 'package:el_race/core/timesheet/services/timesheet_approval_feature.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_shadow_pilot_provider.dart'
     show TimesheetShadowPilotFlag;
-import 'package:el_race/core/timesheet/services/capture_queue_service.dart';
 import 'package:el_race/core/timesheet/services/tm_project_location_notify_service.dart';
-import 'package:el_race/ui/presentation/timesheet/widgets/tm_submit_geofence_dialog.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_enrollment_status_provider.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_hr_scope_provider.dart';
 import 'package:el_race/core/timesheet/routing/timesheet_route_names.dart';
 import 'package:el_race/core/timesheet/providers/timesheet_acting_session_provider.dart';
-import 'package:el_race/core/timesheet/services/timesheet_acting_guard.dart';
-import 'package:el_race/core/timesheet/services/timesheet_approval_feature.dart';
 import 'package:el_race/core/timesheet/services/timesheet_capture_session_store.dart';
-import 'package:el_race/core/timesheet/timesheet_defaults.dart';
 import 'package:el_race/core/widgets/timesheet/timesheet_widgets.dart';
+import 'package:el_race/ui/presentation/timesheet/foreman/fm_capture_actions.dart';
 import 'package:el_race/ui/presentation/timesheet/foreman/fm_timesheet_capture_submit_screen.dart';
 import 'package:el_race/ui/presentation/timesheet/models/timesheet_capture_session_entry.dart';
-import 'package:el_race/ui/presentation/timesheet/site_reports/tm_site_reports_list_screen.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_async_state.dart';
-import 'package:el_race/ui/presentation/timesheet/timesheet_chat_launcher.dart';
 import 'package:el_race/ui/presentation/timesheet/timesheet_route_args.dart';
-import 'package:el_race/ui/presentation/timesheet/widgets/face_recognition/tm_timesheet_capture_confirm_sheet.dart';
 import 'package:el_race/ui/presentation/home_screen/repository/location_reop.dart';
+import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_documents_list_screen.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_active_sites_sheet.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_foreman_site_location_card.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_site_location_dialog.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_team_members_sheet.dart';
-import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_documents_section.dart';
 import 'package:el_race/ui/widgets/contextual_glass_chrome_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -65,10 +58,25 @@ class Fm1ForemanDashboard extends ConsumerStatefulWidget {
 }
 
 class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
+  /// Your Team stays in the tree so it can be turned back on. Hidden for now.
+  static const _showYourTeam = false;
+
   TmForemanSiteLocation? _siteLocation;
   bool _siteLocLoading = false;
   String? _siteLocProjectsKey;
   bool _submitInFlight = false;
+
+  late final FmCaptureActions _captureActions = FmCaptureActions(
+    ref: ref,
+    context: context,
+    readCaptureProject: () => _captureProject,
+    resolveSiteLocation: _resolveSiteLocation,
+    openSiteLocationPopup: _openSiteLocationPopup,
+    resolveDefaultArgs: _resolveDefaultArgs,
+    persistPending: _persistPending,
+    readSubmitInFlight: () => _submitInFlight,
+    writeSubmitInFlight: (value) => _submitInFlight = value,
+  );
 
   @override
   void initState() {
@@ -167,6 +175,9 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
       orElse: () => const <TimesheetTeamMember>[],
     );
 
+    final pdfEnabled =
+        ref.watch(timesheetApprovalEnabledProvider).asData?.value == true;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: _FmHomeTheme.canvas,
@@ -179,26 +190,27 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
         backgroundColor: TimesheetModuleColors.warmGradientEnd,
         bottomNavigationBar: TmBottomNavBar(
           homeLight: true,
-          fabIcon: PhosphorIcons.chatCircleText(),
+          fabIcon: PhosphorIcons.users(),
           items: [
             TmBottomNavItem(label: 'Home', icon: PhosphorIcons.house()),
-            TmBottomNavItem(
-              label: 'Report',
-              icon: PhosphorIcons.clipboardText(),
-              color: _FmHomeTheme.orange,
-            ),
+            if (pdfEnabled)
+              TmBottomNavItem(
+                label: 'PDF',
+                icon: PhosphorIcons.filePdf(),
+                color: _FmHomeTheme.orange,
+              ),
           ],
           currentIndex: 0,
           onItemTap: (index) {
             if (index == 1) {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const TmSiteReportsListScreen(),
+                  builder: (_) => const TmTimesheetDocumentsListScreen(),
                 ),
               );
             }
           },
-          onFabTap: () => TimesheetChatLauncher.open(context, ref),
+          onFabTap: () => unawaited(_openYourTeam()),
         ),
         body: DecoratedBox(
           decoration: const BoxDecoration(
@@ -299,19 +311,24 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                                 ],
                               ),
                             ),
+                            if (_showYourTeam) ...[
+                              const SizedBox(
+                                height: TimesheetModuleLayout.sectionGap,
+                              ),
+                              _YourTeamBox(
+                                laborCount: laborCount,
+                                labors: labors,
+                                onTap: () => _showLabors(buckets),
+                              ),
+                            ],
                             const SizedBox(
                               height: TimesheetModuleLayout.sectionGap,
                             ),
-                            _YourTeamBox(
-                              laborCount: laborCount,
-                              labors: labors,
-                              onTap: () => _showLabors(buckets),
-                            ),
-                            const SizedBox(
-                              height: TimesheetModuleLayout.sectionGap,
-                            ),
-                            _LaborTransferEntry(
-                              toApproveCount: ref
+                            _HomeEntryCard(
+                              title: 'Labor transfer',
+                              subtitle: 'Request or approve team moves',
+                              icon: PhosphorIcons.arrowsLeftRight(),
+                              badgeCount: ref
                                       .watch(laborTransferCountsProvider)
                                       .asData
                                       ?.value
@@ -325,26 +342,62 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
                             const SizedBox(
                               height: TimesheetModuleLayout.sectionGap,
                             ),
-                            _PrintTimesheetButton(
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _HomeShortcutCard(
+                                      title: 'Attendance',
+                                      subtitle: 'Team bus in/out',
+                                      icon: PhosphorIcons.bus(),
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFF16A34A),
+                                          Color(0xFF4ADE80),
+                                        ],
+                                      ),
+                                      onTap: () =>
+                                          Navigator.of(context).pushNamed(
+                                        TimesheetRouteNames
+                                            .foremanBusAttendance,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(
+                                    width: TimesheetModuleLayout.cardSpacing,
+                                  ),
+                                  Expanded(
+                                    child: _HomeShortcutCard(
+                                      title: 'My Timesheets',
+                                      subtitle: 'Submitted timesheets',
+                                      icon: PhosphorIcons.listBullets(),
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFF94A3B8),
+                                          Color(0xFF93C5FD),
+                                        ],
+                                      ),
+                                      onTap: () =>
+                                          Navigator.of(context).pushNamed(
+                                        TimesheetRouteNames.foremanMyTimesheets,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(
+                              height: TimesheetModuleLayout.sectionGap,
+                            ),
+                            _HomeActionButton(
+                              label: 'Print Timesheet',
+                              icon: Icons.print_rounded,
                               onPressed: () => Navigator.of(context).pushNamed(
                                 TimesheetRouteNames.foremanTimesheetRecords,
                               ),
                             ),
-                            if (ref
-                                    .watch(timesheetApprovalEnabledProvider)
-                                    .asData
-                                    ?.value ==
-                                true) ...[
-                              const SizedBox(
-                                height: TimesheetModuleLayout.sectionGap,
-                              ),
-                              // Fills remaining height; list scrolls inside
-                              // (same pattern as the old Recent timesheets).
-                              const Expanded(
-                                child: TmTimesheetDocumentsSection(),
-                              ),
-                            ] else
-                              const Spacer(),
+                            const Spacer(),
                             if (pendingCaptures.isNotEmpty)
                               const SizedBox(height: 72),
                           ],
@@ -388,6 +441,26 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
     return ref.refresh(timesheetForemanLaborsProvider.future);
   }
 
+  Future<void> _openYourTeam() async {
+    TimesheetProjectBuckets? buckets =
+        ref.read(timesheetProjectBucketsProvider).asData?.value;
+    if (buckets == null) {
+      try {
+        buckets = await ref.read(timesheetProjectBucketsProvider.future);
+      } catch (_) {
+        buckets = null;
+      }
+    }
+    if (!mounted) return;
+    if (buckets == null || buckets.inProgress.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No active sites available')),
+      );
+      return;
+    }
+    await _showLabors(buckets);
+  }
+
   Future<void> _showLabors(TimesheetProjectBuckets buckets) async {
     final members = ref.read(timesheetForemanLaborsProvider).maybeWhen(
           data: (value) => value,
@@ -418,11 +491,11 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
           _captureForMember(buckets, member, alreadyCapturedIds),
       onWalkUpCapture: (alreadyCapturedIds, {onSessionCapturesChanged}) =>
           _captureWalkUp(
-            buckets,
-            members,
-            alreadyCapturedIds,
-            onSessionCapturesChanged: onSessionCapturesChanged,
-          ),
+        buckets,
+        members,
+        alreadyCapturedIds,
+        onSessionCapturesChanged: onSessionCapturesChanged,
+      ),
       onPendingChanged: (captures) => _persistPending(defaultArgs, captures),
       onSubmitCaptures: (captures) => _submitCaptures(buckets, captures),
       onReload: _reloadLabors,
@@ -434,56 +507,8 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
     }
   }
 
-  /// Resolves the capture task without going through the autoDispose
-  /// [timesheetMaintenanceTaskProvider], which can be disposed mid-await when
-  /// a session refresh rebuilds dependents (camera then never opens).
-  ///
-  /// Real foreman login still requires a real Odoo task id. While a PM is
-  /// acting as a foreman, capture is browse-only (submit is blocked), so we
-  /// open the camera with a stub task when none is configured on the site.
-  Future<Task> _resolveCaptureTask(String projectId) async {
-    final acting = ref.read(tmActingSessionProvider);
-    final profile = ref.read(timesheetLoginProfileProvider);
-    final client = ref.read(timesheetApiClientProvider);
-    final env = await client.getTimesheetTaskForProject(
-      projectId,
-      displayName: acting?.foremanName ?? profile.displayName,
-      odooUserId: acting?.odooUserId,
-      preferLoginUser: acting == null,
-    );
-    final task = env.data;
-    if (task != null && TimesheetDefaults.isOdooIntegerId(task.id)) {
-      return task;
-    }
-
-    if (acting != null) {
-      // Prefer any real task on the project so the preview looks correct;
-      // otherwise a non-numeric stub — submit is already blocked while acting.
-      try {
-        final tasksEnv = await client.getProjectTasks(projectId: projectId);
-        for (final candidate in tasksEnv.data ?? const <Task>[]) {
-          if (TimesheetDefaults.isOdooIntegerId(candidate.id)) {
-            return candidate;
-          }
-        }
-      } catch (_) {
-        // Fall through to stub.
-      }
-      return Task(
-        id: 'acting-preview',
-        projectId: projectId,
-        name: TimesheetDefaults.maintenanceTaskName,
-        description: 'Preview only — needs a real foreman login to submit',
-        plannedStart: null,
-        plannedEnd: null,
-        status: 'IN_PROGRESS',
-        percentComplete: 0,
-        assignedForemanId: acting.foremanEmployeeId.toString(),
-        workerIds: const [],
-      );
-    }
-
-    throw Exception(env.error ?? 'Foreman or maintenance task not found');
+  Future<Task> _resolveCaptureTask(String projectId) {
+    return _captureActions.resolveCaptureTask(projectId);
   }
 
   Future<TimesheetProjectDayArgs?> _resolveDefaultArgs(
@@ -541,76 +566,20 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
     }
   }
 
-  /// Ensures a site is resolved within threshold; otherwise shows the map
-  /// popup and returns null (camera must not open).
-  Future<Project?> _requireCaptureProject(
-    TimesheetProjectBuckets buckets,
-  ) async {
-    if (buckets.inProgress.isEmpty) {
-      if (!mounted) return null;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No active sites available')),
-      );
-      return null;
-    }
-    var project = _captureProject;
-    if (project == null) {
-      await _resolveSiteLocation(buckets.inProgress, force: true);
-      project = _captureProject;
-    }
-    if (project != null) return project;
-    if (!mounted) return null;
-    _openSiteLocationPopup();
-    return null;
+  Future<Project?> _requireCaptureProject(TimesheetProjectBuckets buckets) {
+    return _captureActions.requireCaptureProject(buckets);
   }
 
-  /// Opens the camera to capture a single labor and returns the captured
-  /// entries so the Your Team sheet can accumulate them.
   Future<List<TimesheetCaptureSessionEntry>> _captureForMember(
     TimesheetProjectBuckets buckets,
     TimesheetTeamMember member,
     Set<int> alreadyCapturedIds,
-  ) async {
-    final project = await _requireCaptureProject(buckets);
-    if (project == null) return const [];
-
-    try {
-      final task = await _resolveCaptureTask(project.id);
-      if (!mounted) return const [];
-      final today = DateTime.now();
-      final result = await FmTimesheetCaptureSubmitScreen.pushOnce<
-          List<TimesheetCaptureSessionEntry>>(
-        context,
-        FmTimesheetCaptureSubmitScreen(
-          returnCaptures: true,
-          expectedEmployeeId: member.employeeId,
-          expectedEmployeeName: member.name,
-          alreadyCapturedEmployeeIds: alreadyCapturedIds,
-          args: TimesheetProjectDayArgs(
-            projectId: project.id,
-            projectName: project.name,
-            taskId: task.id,
-            taskName: task.name,
-            date: DateTime(today.year, today.month, today.day),
-          ),
-        ),
-      );
-      return result ?? const [];
-    } catch (error, stack) {
-      debugPrint('Fm1ForemanDashboard._captureForMember: $error\n$stack');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error.toString().contains('task')
-                  ? 'Could not open camera: no timesheet task on this site for the foreman.'
-                  : 'Could not open timesheet capture',
-            ),
-          ),
-        );
-      }
-      return const [];
-    }
+  ) {
+    return _captureActions.captureForMember(
+      buckets,
+      member,
+      alreadyCapturedIds,
+    );
   }
 
   /// Walk-up: camera for the GPS-resolved in-threshold site (not first list).
@@ -667,146 +636,11 @@ class _Fm1ForemanDashboardState extends ConsumerState<Fm1ForemanDashboard> {
     }
   }
 
-  /// Confirm + submit accumulated captures. Returns true on success.
   Future<bool> _submitCaptures(
     TimesheetProjectBuckets buckets,
     List<TimesheetCaptureSessionEntry> captures,
-  ) async {
-    if (TimesheetActingGuard.blockWrite(
-      context,
-      ref,
-      action: 'Submitting attendance',
-    )) {
-      return false;
-    }
-    if (captures.isEmpty) return false;
-
-    final projects = buckets.inProgress;
-    if (projects.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No active sites available')),
-      );
-      return false;
-    }
-
-    // Mutable working copy so the confirm sheet can drop captured labors, with
-    // removals persisted live so the floating submit counter updates too.
-    final working = List.of(captures);
-    final pendingArgs = await _resolveDefaultArgs(buckets);
-    if (!mounted) return false;
-
-    final today = DateTime.now();
-    final day = DateTime(today.year, today.month, today.day);
-    var start = DateTime(day.year, day.month, day.day, today.hour, today.minute)
-        .subtract(const Duration(hours: 9));
-    var end = DateTime(day.year, day.month, day.day, today.hour, today.minute);
-    var breakHours = 1;
-    Project? selectedProject = _captureProject ?? projects.first;
-
-    final confirmed = await TmTimesheetCaptureConfirmSheet.show(
-      context,
-      captures: List.unmodifiable(working),
-      startDateTime: start,
-      endDateTime: end,
-      breakHours: breakHours,
-      onStartChanged: (v) => start = v,
-      onEndChanged: (v) => end = v,
-      onBreakChanged: (v) => breakHours = v,
-      projects: projects,
-      initialProject: selectedProject,
-      onProjectChanged: (project) => selectedProject = project,
-      onRemoveCapture: (entry) {
-        working.remove(entry);
-        unawaited(_persistPending(pendingArgs, List.of(working)));
-      },
-      onReloadProjects: () =>
-          TmProjectLocationNotifyService.reloadInProgressProjects(ref),
-      onNotifyMissingLocation: (project) =>
-          TmProjectLocationNotifyService.notifyStaff(
-        client: ref.read(timesheetApiClientProvider),
-        project: project,
-      ),
-    );
-    if (!confirmed || !mounted) return false;
-    if (working.isEmpty) return false;
-    await PendingCaptureWrites.flush();
-    if (!mounted) return false;
-
-    var submitProjectId = selectedProject?.id ?? projects.first.id;
-    String submitTaskId;
-    try {
-      final task = await _resolveCaptureTask(submitProjectId);
-      submitTaskId = task.id;
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not resolve task for selected project'),
-          ),
-        );
-      }
-      return false;
-    }
-
-    if (_submitInFlight) return false;
-    _submitInFlight = true;
-    try {
-      final client = ref.read(timesheetApiClientProvider);
-      Future<TimesheetSubmitResult> doSubmit() {
-        final ids = working.map((e) => e.employeeId).toList(growable: false);
-        final names = working.map((e) => e.employee.name).join(', ');
-        final coords = working
-            .map(
-              (e) => TimesheetSubmitCoord(
-                employeeId: e.employeeId,
-                lat: e.draft.lat,
-                lon: e.draft.lon,
-              ),
-            )
-            .toList(growable: false);
-        return client.submitTimesheet(
-          TimesheetSubmitRequest(
-            projectId: submitProjectId,
-            taskId: submitTaskId,
-            employeeIds: ids,
-            employeeName: names,
-            date: day,
-            dateTime: start,
-            dateTimeEnd: end,
-            breakTimeHours: breakHours,
-            coords: coords,
-            faceAudits: [
-              for (final e in working)
-                if (TimesheetSubmitFaceAudit.fromDraft(e.employeeId, e.draft)
-                    case final audit?)
-                  audit,
-            ],
-          ),
-        );
-      }
-
-      if (!mounted) return false;
-      // Location already enforced at camera open; submit shows result only.
-      final success = await TmTimesheetSubmitDialog.run(
-        context,
-        projectName: selectedProject?.name,
-        submit: doSubmit,
-      );
-      if (success) {
-        await TimesheetCaptureSessionStore.clear();
-        ref.invalidate(timesheetPendingCaptureProvider);
-      }
-      return success;
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Submission failed')),
-        );
-      }
-      return false;
-    } finally {
-      _submitInFlight = false;
-    }
+  ) {
+    return _captureActions.submitCaptures(buckets, captures);
   }
 }
 
@@ -988,9 +822,15 @@ class _FloatingSubmitButton extends StatelessWidget {
   }
 }
 
-class _PrintTimesheetButton extends StatelessWidget {
-  const _PrintTimesheetButton({required this.onPressed});
+class _HomeActionButton extends StatelessWidget {
+  const _HomeActionButton({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
 
+  final String label;
+  final IconData icon;
   final VoidCallback onPressed;
 
   @override
@@ -1016,16 +856,12 @@ class _PrintTimesheetButton extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.22),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.print_rounded,
-                  size: 16,
-                  color: Colors.white,
-                ),
+                child: Icon(icon, size: 16, color: Colors.white),
               ),
               const SizedBox(width: 10),
-              const Text(
-                'Print Timesheet',
-                style: TextStyle(
+              Text(
+                label,
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
                   fontSize: 15,
@@ -1119,14 +955,104 @@ class _HomeStatCard extends StatelessWidget {
   }
 }
 
-class _LaborTransferEntry extends StatelessWidget {
-  const _LaborTransferEntry({
+/// Half-width home box. Same footprint as [_HomeStatCard]: radius 12,
+/// minimum height 118, icon badge on top and the label underneath.
+class _HomeShortcutCard extends StatelessWidget {
+  const _HomeShortcutCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.gradient,
     required this.onTap,
-    this.toApproveCount = 0,
   });
 
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Gradient gradient;
   final VoidCallback onTap;
-  final int toApproveCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(_FmHomeTheme.cardRadius),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: gradient,
+            borderRadius: BorderRadius.circular(_FmHomeTheme.cardRadius),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+          ),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 118),
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Align(
+                  alignment: Alignment.topRight,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Icon(icon, size: 22, color: Colors.white),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeEntryCard extends StatelessWidget {
+  const _HomeEntryCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+    this.badgeCount = 0,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -1152,29 +1078,25 @@ class _LaborTransferEntry extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: _FmHomeTheme.cardBorder),
                 ),
-                child: Icon(
-                  PhosphorIcons.arrowsLeftRight(),
-                  size: 26,
-                  color: _FmHomeTheme.orange,
-                ),
+                child: Icon(icon, size: 26, color: _FmHomeTheme.orange),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Labor transfer',
-                      style: TextStyle(
+                      title,
+                      style: const TextStyle(
                         color: _FmHomeTheme.ink,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      'Request or approve team moves',
-                      style: TextStyle(
+                      subtitle,
+                      style: const TextStyle(
                         color: _FmHomeTheme.mutedSlate,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
@@ -1183,7 +1105,7 @@ class _LaborTransferEntry extends StatelessWidget {
                   ],
                 ),
               ),
-              if (toApproveCount > 0) ...[
+              if (badgeCount > 0) ...[
                 Container(
                   constraints:
                       const BoxConstraints(minWidth: 20, minHeight: 20),
@@ -1194,7 +1116,7 @@ class _LaborTransferEntry extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    toApproveCount > 99 ? '99+' : '$toApproveCount',
+                    badgeCount > 99 ? '99+' : '$badgeCount',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,

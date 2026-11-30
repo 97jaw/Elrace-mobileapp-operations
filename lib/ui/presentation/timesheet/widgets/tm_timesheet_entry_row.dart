@@ -9,6 +9,12 @@ class TmTimesheetEntryRow extends StatelessWidget {
     required this.row,
     this.index,
     this.homeLight = false,
+    this.leading,
+    this.trailing,
+    this.startLabel,
+    this.subtitle,
+    this.showBreak = true,
+    this.dimmed = false,
   });
 
   final Map<String, dynamic> row;
@@ -16,6 +22,24 @@ class TmTimesheetEntryRow extends StatelessWidget {
 
   /// Warm parchment glass card for the foreman home theme.
   final bool homeLight;
+
+  /// Checkbox or other control before the text. Null keeps today's card.
+  final Widget? leading;
+
+  /// Tick, camera, or status chip after the text. Null keeps today's card.
+  final Widget? trailing;
+
+  /// When set, the clock line shows In and Out. Null keeps "date — end".
+  final String? startLabel;
+
+  /// Second line under the employee name. Null hides it.
+  final String? subtitle;
+
+  /// Break chip. Bus cards pass false; existing callers keep the chip.
+  final bool showBreak;
+
+  /// Grey out a row that can no longer be selected.
+  final bool dimmed;
 
   static String _formatEnd(String? dateTimeEnd) {
     if (dateTimeEnd == null || dateTimeEnd.isEmpty) return '—';
@@ -28,12 +52,12 @@ class TmTimesheetEntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final workDate = row['date']?.toString() ?? '—';
     final end = _formatEnd(row['date_time_end']?.toString());
-    final employee = row['employee']?.toString() ??
-        row['name']?.toString() ??
-        'Worker';
+    final employee =
+        row['employee']?.toString() ?? row['name']?.toString() ?? 'Worker';
     final hours = row['unit_amount'];
-    final duration =
-        hours is num ? '${hours.toStringAsFixed(1)} hrs' : '$hours';
+    final duration = hours is num
+        ? '${hours.toStringAsFixed(1)} hrs'
+        : (startLabel != null ? '— hrs' : '$hours');
     final breakH = row['break_time'];
     final breakLabel = breakH is num
         ? '${breakH.toStringAsFixed(1)} hr break'
@@ -45,24 +69,19 @@ class TmTimesheetEntryRow extends StatelessWidget {
     const homeInk = Color(0xFF2A2A2A);
     const homeMuted = Color(0xFF7A7062);
 
-    final cardBg =
-        homeLight ? glassCard : TimesheetModuleColors.surface;
-    final cardBorder =
-        homeLight ? glassBorder : TimesheetModuleColors.divider;
-    final accent =
-        homeLight ? homeOrange : TimesheetModuleColors.primary;
-    final titleColor =
-        homeLight ? homeInk : TimesheetModuleColors.navy;
-    final bodyColor =
-        homeLight ? homeInk : TimesheetModuleColors.text;
-    final metaColor =
-        homeLight ? homeMuted : TimesheetModuleColors.navy;
-    final indexBg =
-        homeLight ? Colors.white : TimesheetModuleColors.navyTint;
-    final indexFg =
-        homeLight ? homeOrange : TimesheetModuleColors.navy;
+    final cardBg = homeLight ? glassCard : TimesheetModuleColors.surface;
+    final cardBorder = homeLight ? glassBorder : TimesheetModuleColors.divider;
+    final accent = homeLight ? homeOrange : TimesheetModuleColors.primary;
+    final titleColor = homeLight ? homeInk : TimesheetModuleColors.navy;
+    final bodyColor = homeLight ? homeInk : TimesheetModuleColors.text;
+    final metaColor = homeLight ? homeMuted : TimesheetModuleColors.navy;
+    final indexBg = homeLight ? Colors.white : TimesheetModuleColors.navyTint;
+    final indexFg = homeLight ? homeOrange : TimesheetModuleColors.navy;
 
-    return Container(
+    final clock = '$workDate — $end';
+    final showBusTimes = startLabel != null;
+
+    final card = Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: cardBg,
@@ -93,10 +112,15 @@ class TmTimesheetEntryRow extends StatelessWidget {
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                padding:
+                    EdgeInsets.fromLTRB(12, showBusTimes ? 10 : 12, 12, 10),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (leading != null) ...[
+                      leading!,
+                      const SizedBox(width: 4),
+                    ],
                     if (index != null)
                       Container(
                         width: 26,
@@ -119,27 +143,31 @@ class TmTimesheetEntryRow extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Icon(
-                                PhosphorIcons.clock(),
-                                size: 14,
-                                color: metaColor,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  '$workDate — $end',
-                                  style: TimesheetModuleTypography.caption()
-                                      .copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: titleColor,
+                          if (!showBusTimes) ...[
+                            Row(
+                              children: [
+                                Icon(
+                                  PhosphorIcons.clock(),
+                                  size: 14,
+                                  color: metaColor,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    clock,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TimesheetModuleTypography.caption()
+                                        .copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: titleColor,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                          ],
                           Text(
                             employee,
                             style: TimesheetModuleTypography.body().copyWith(
@@ -149,7 +177,15 @@ class TmTimesheetEntryRow extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 8),
+                          if (subtitle != null && subtitle!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle!,
+                              style: TimesheetModuleTypography.caption()
+                                  .copyWith(color: metaColor),
+                            ),
+                          ],
+                          SizedBox(height: showBusTimes ? 6 : 8),
                           Row(
                             children: [
                               _MetricChip(
@@ -158,18 +194,44 @@ class TmTimesheetEntryRow extends StatelessWidget {
                                 tone: _ChipTone.primary,
                                 homeLight: homeLight,
                               ),
-                              const SizedBox(width: 8),
-                              _MetricChip(
-                                label: breakLabel,
-                                icon: PhosphorIcons.coffee(),
-                                tone: _ChipTone.neutral,
-                                homeLight: homeLight,
-                              ),
+                              if (showBreak) ...[
+                                const SizedBox(width: 8),
+                                _MetricChip(
+                                  label: breakLabel,
+                                  icon: PhosphorIcons.coffee(),
+                                  tone: _ChipTone.neutral,
+                                  homeLight: homeLight,
+                                ),
+                              ],
                             ],
                           ),
+                          if (showBusTimes) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                _TimeBadge(
+                                  label: 'In',
+                                  value: startLabel!,
+                                  background: const Color(0xFFDCFCE7),
+                                  foreground: const Color(0xFF16A34A),
+                                ),
+                                const SizedBox(width: 6),
+                                _TimeBadge(
+                                  label: 'Out',
+                                  value: end,
+                                  background: const Color(0xFFDBEAFE),
+                                  foreground: const Color(0xFF1D4ED8),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: 8),
+                      trailing!,
+                    ],
                   ],
                 ),
               ),
@@ -178,6 +240,8 @@ class TmTimesheetEntryRow extends StatelessWidget {
         ),
       ),
     );
+    if (!dimmed) return card;
+    return Opacity(opacity: 0.45, child: card);
   }
 }
 
@@ -201,10 +265,12 @@ class _MetricChip extends StatelessWidget {
     final Color bg;
     final Color fg;
     if (homeLight) {
-      bg = Colors.white;
+      bg = tone == _ChipTone.primary
+          ? const Color(0xFFFFEDD5)
+          : const Color(0xFFF1F5F9);
       fg = tone == _ChipTone.primary
-          ? const Color(0xFFF97316)
-          : const Color(0xFF7A7062);
+          ? const Color(0xFFC2410C)
+          : const Color(0xFF475569);
     } else {
       bg = tone == _ChipTone.primary
           ? TimesheetModuleColors.primaryTint
@@ -215,7 +281,7 @@ class _MetricChip extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
@@ -223,17 +289,50 @@ class _MetricChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: fg),
+          Icon(icon, size: 14, color: fg),
           const SizedBox(width: 4),
           Text(
             label,
             style: TimesheetModuleTypography.caption().copyWith(
               color: fg,
               fontWeight: FontWeight.w700,
-              fontSize: 10,
+              fontSize: 12,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TimeBadge extends StatelessWidget {
+  const _TimeBadge({
+    required this.label,
+    required this.value,
+    required this.background,
+    required this.foreground,
+  });
+
+  final String label;
+  final String value;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '$label $value',
+        style: TimesheetModuleTypography.caption().copyWith(
+          color: foreground,
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+        ),
       ),
     );
   }

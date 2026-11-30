@@ -13,6 +13,8 @@ class TmPaginatedListView extends StatefulWidget {
     this.header,
     this.animateItems = true,
     this.controller,
+    this.physics,
+    this.countFooter,
   });
 
   final int itemCount;
@@ -23,6 +25,11 @@ class TmPaginatedListView extends StatefulWidget {
   final Widget? header;
   final bool animateItems;
   final ScrollController? controller;
+  final ScrollPhysics? physics;
+
+  /// Optional line under the loaded rows, for example "Showing 20 of 134".
+  /// Omitted screens keep the list unchanged.
+  final Widget Function(int shown, int total)? countFooter;
 
   @override
   State<TmPaginatedListView> createState() => _TmPaginatedListViewState();
@@ -84,6 +91,7 @@ class _TmPaginatedListViewState extends State<TmPaginatedListView> {
 
     return ListView(
       controller: _scrollController,
+      physics: widget.physics,
       padding: widget.padding,
       children: [
         if (widget.header != null) widget.header!,
@@ -103,6 +111,8 @@ class _TmPaginatedListViewState extends State<TmPaginatedListView> {
               ),
             ),
           ),
+        if (widget.countFooter != null && widget.itemCount > 0)
+          widget.countFooter!(visible, widget.itemCount),
       ],
     );
   }
