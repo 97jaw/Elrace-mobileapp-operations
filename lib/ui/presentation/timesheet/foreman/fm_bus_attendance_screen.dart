@@ -35,6 +35,13 @@ class FmBusAttendanceScreen extends ConsumerStatefulWidget {
 
 enum _BusTab { bus, missing, submitted }
 
+class _TabTone {
+  const _TabTone(this.color, this.background);
+
+  final Color color;
+  final Color background;
+}
+
 class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     with SingleTickerProviderStateMixin {
   late DateTime _from;
@@ -698,6 +705,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     final submitted =
         labours.where((row) => _onTab(row, _BusTab.submitted)).length;
     final active = _activeTab;
+    final activeTone = _tabTone(active);
     return Stack(
       children: [
         Positioned.fill(
@@ -707,9 +715,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
                 Expanded(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: tab == active
-                          ? TimesheetModuleColors.accentTint
-                          : Colors.transparent,
+                      color: _tabTone(tab).background,
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(10),
                       ),
@@ -723,12 +729,9 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
           controller: _tabs,
           indicatorSize: TabBarIndicatorSize.label,
           indicatorWeight: 3,
-          indicator: const UnderlineTabIndicator(
-            borderSide: BorderSide(
-              width: 3,
-              color: TimesheetModuleColors.accent,
-            ),
-            borderRadius: BorderRadius.all(Radius.circular(3)),
+          indicator: UnderlineTabIndicator(
+            borderSide: BorderSide(width: 3, color: activeTone.color),
+            borderRadius: const BorderRadius.all(Radius.circular(3)),
           ),
           dividerColor: TimesheetModuleColors.glassBorder,
           dividerHeight: 1,
@@ -739,19 +742,19 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
             _statusTab(
               label: 'Bus ($bus)',
               icon: PhosphorIcons.bus(),
-              iconColor: const Color(0xFF16A34A),
+              tone: _tabTone(_BusTab.bus),
               selected: active == _BusTab.bus,
             ),
             _statusTab(
               label: 'Missing ($missing)',
               icon: PhosphorIcons.warningCircle(),
-              iconColor: const Color(0xFFDC2626),
+              tone: _tabTone(_BusTab.missing),
               selected: active == _BusTab.missing,
             ),
             _statusTab(
               label: 'Submitted ($submitted)',
               icon: PhosphorIcons.checkCircle(),
-              iconColor: const Color(0xFF64748B),
+              tone: _tabTone(_BusTab.submitted),
               selected: active == _BusTab.submitted,
             ),
           ],
@@ -760,18 +763,38 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     );
   }
 
+  _TabTone _tabTone(_BusTab tab) {
+    return switch (tab) {
+      _BusTab.bus => const _TabTone(
+          Color(0xFF16A34A),
+          Color(0xFFDCFCE7),
+        ),
+      _BusTab.missing => const _TabTone(
+          Color(0xFFDC2626),
+          Color(0xFFFEE2E2),
+        ),
+      _BusTab.submitted => const _TabTone(
+          Color(0xFF64748B),
+          Color(0xFFF1F5F9),
+        ),
+    };
+  }
+
   Widget _statusTab({
     required String label,
     required IconData icon,
-    required Color iconColor,
+    required _TabTone tone,
     required bool selected,
   }) {
+    final color = selected
+        ? tone.color
+        : Color.lerp(TimesheetModuleColors.warmMuted, tone.color, 0.28)!;
     return Tab(
       height: 40,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: iconColor),
+          Icon(icon, size: 15, color: color),
           const SizedBox(width: 4),
           Text(
             label,
@@ -779,9 +802,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
             softWrap: false,
             overflow: TextOverflow.fade,
             style: TimesheetModuleTypography.caption().copyWith(
-              color: selected
-                  ? TimesheetModuleColors.accent
-                  : TimesheetModuleColors.warmMuted,
+              color: color,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
@@ -792,39 +813,29 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   Widget _resultLine(BusAttendanceDay day) {
     final visible = _visible(_people(day), _activeTab);
-    final count = visible.length;
     final showSelect = _activeTab != _BusTab.submitted && visible.any(_ready);
+    if (!showSelect) return const SizedBox(height: 4);
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(
-        children: [
-          Text(
-            count == 1 ? '1 result' : '$count results',
+      padding: const EdgeInsets.only(top: 4),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: TextButton(
+          onPressed: () => _selectAllReady(visible),
+          style: TextButton.styleFrom(
+            foregroundColor: TimesheetModuleColors.accent,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(
+            'Select all ready',
             style: TimesheetModuleTypography.caption().copyWith(
-              color: TimesheetModuleColors.warmMuted,
-              fontWeight: FontWeight.w500,
+              color: TimesheetModuleColors.accent,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const Spacer(),
-          if (showSelect)
-            TextButton(
-              onPressed: () => _selectAllReady(visible),
-              style: TextButton.styleFrom(
-                foregroundColor: TimesheetModuleColors.accent,
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(
-                'Select all ready',
-                style: TimesheetModuleTypography.caption().copyWith(
-                  color: TimesheetModuleColors.accent,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -850,6 +861,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         ),
         itemCount: visible.length,
         pageSize: 20,
+        padding: EdgeInsets.zero,
         physics: const AlwaysScrollableScrollPhysics(),
         header: visible.isEmpty
             ? Padding(
@@ -1222,18 +1234,18 @@ class _LiveTick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const tick = Color(0xFF1E8E3E);
+    const tick = Color(0xFF16A34A);
     return Tooltip(
       message: 'On the bus',
       child: DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: tick.withValues(alpha: 0.15),
+          color: tick.withValues(alpha: 0.16),
         ),
         child: const SizedBox(
-          width: 36,
-          height: 36,
-          child: Icon(Icons.check_circle_rounded, size: 28, color: tick),
+          width: 42,
+          height: 42,
+          child: Icon(Icons.check_circle_rounded, size: 32, color: tick),
         ),
       ),
     );
@@ -1264,19 +1276,25 @@ class _WaitingOutChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const ink = Color(0xFF8A5A00);
+    const inColor = Color(0xFF16A34A);
+    const outColor = Color(0xFFC2410C);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4D6),
+        color: const Color(0xFFFFF7ED),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        'In ✓ · waiting Out',
-        style: TimesheetModuleTypography.caption().copyWith(
-          color: ink,
-          fontWeight: FontWeight.w700,
-          fontSize: 10,
+      child: Text.rich(
+        TextSpan(
+          style: TimesheetModuleTypography.caption().copyWith(
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+          ),
+          children: const [
+            TextSpan(text: 'In ✓', style: TextStyle(color: inColor)),
+            TextSpan(text: '  ·  ', style: TextStyle(color: Color(0xFF9A8F7E))),
+            TextSpan(text: 'waiting Out', style: TextStyle(color: outColor)),
+          ],
         ),
       ),
     );
