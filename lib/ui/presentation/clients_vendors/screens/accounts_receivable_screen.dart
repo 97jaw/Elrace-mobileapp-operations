@@ -109,7 +109,7 @@ class _AccountsReceivableScreenState extends State<AccountsReceivableScreen> {
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
                           fontSize: 13,
-                          color: Colors.white70,
+                          color: ClientsVendorsTheme.labelText,
                         ),
                       ),
                     );
@@ -216,7 +216,7 @@ class _ArCard extends StatelessWidget {
                 value: item.overdueAmountFormatted,
                 valueColor: overdue
                     ? ClientsVendorsTheme.amountDueOverdue
-                    : Colors.white70,
+                    : ClientsVendorsTheme.labelText,
               ),
               const SizedBox(height: 6),
               _MoneyRow(
@@ -256,7 +256,7 @@ class _MoneyRow extends StatelessWidget {
             label,
             style: GoogleFonts.poppins(
               fontSize: 11,
-              color: Colors.white70,
+              color: ClientsVendorsTheme.labelText,
             ),
           ),
         ),

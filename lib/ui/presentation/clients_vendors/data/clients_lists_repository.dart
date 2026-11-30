@@ -102,6 +102,21 @@ class OutstandingInvoiceItem {
   }
 }
 
+/// One page of `/api/clients/invoices` (the lists behind the summary tiles).
+class ClientInvoicesPage {
+  const ClientInvoicesPage({
+    required this.items,
+    required this.total,
+    required this.hasMore,
+  });
+
+  final List<OutstandingInvoiceItem> items;
+
+  /// Matching invoices on the server, which can exceed [items].
+  final int total;
+  final bool hasMore;
+}
+
 String _absImage(dynamic raw) {
   final value = (raw as String?)?.trim() ?? '';
   if (value.isEmpty) return '';
@@ -160,6 +175,46 @@ class ClientsListsRepository {
           (e) => OutstandingInvoiceItem.fromJson(Map<String, dynamic>.from(e)),
         )
         .toList();
+  }
+
+  /// Invoices behind a summary tile: [status] is `overdue`, `invoiced` or
+  /// `paid`, with the same year and client scope the tile used. Throws when the
+  /// backend fails, so the screen shows an error rather than an empty list.
+  Future<ClientInvoicesPage> fetchClientInvoices({
+    required String status,
+    required int year,
+    String scope = 'all',
+    int? partnerId,
+    String keyword = '',
+    int limit = 500,
+  }) async {
+    final result = await _post('/clients/invoices', {
+      'status': status,
+      'year': year,
+      'scope': scope,
+      if (scope == 'client' && partnerId != null && partnerId > 0)
+        'partner_id': partnerId,
+      if (keyword.trim().isNotEmpty) 'keyword': keyword.trim(),
+      'limit': limit,
+    });
+    final data = _unwrap(result);
+    if (data == null) throw StateError('Client invoices unavailable');
+    final raw = data['items'];
+    final items = raw is List
+        ? raw
+            .whereType<Map>()
+            .map(
+              (e) => OutstandingInvoiceItem.fromJson(
+                Map<String, dynamic>.from(e),
+              ),
+            )
+            .toList()
+        : <OutstandingInvoiceItem>[];
+    return ClientInvoicesPage(
+      items: items,
+      total: (data['total'] as num?)?.toInt() ?? items.length,
+      hasMore: data['has_more'] == true,
+    );
   }
 
   Map<String, dynamic>? _unwrap(Map<String, dynamic>? result) {

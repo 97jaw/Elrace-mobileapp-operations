@@ -4,6 +4,7 @@ import 'package:el_race/core/clients_vendors/clients_vendors_route_names.dart';
 import 'package:el_race/ui/presentation/clients_vendors/data/clients_lists_repository.dart';
 import 'package:el_race/ui/presentation/clients_vendors/theme/clients_vendors_theme.dart';
 import 'package:el_race/ui/presentation/clients_vendors/widgets/clients_list_chrome.dart';
+import 'package:el_race/ui/presentation/clients_vendors/widgets/clients_state_message.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -27,11 +28,19 @@ class _OutstandingInvoicesScreenState extends State<OutstandingInvoicesScreen> {
   late final int? _partnerId;
   late final String? _partnerName;
 
+  /// `overdue` | `invoiced` | `paid` when opened from a summary tile
+  /// (`/api/clients/invoices`); null for the original outstanding list.
+  late final String? _status;
+  late final String _scope;
+
   List<OutstandingInvoiceItem> _items = const [];
+  int _total = 0;
+  bool _hasMore = false;
   bool _loading = true;
   String? _error;
   String _keyword = '';
   Timer? _debounce;
+  int _requestGen = 0;
 
   @override
   void initState() {
@@ -41,6 +50,8 @@ class _OutstandingInvoicesScreenState extends State<OutstandingInvoicesScreen> {
     _month = args?.month;
     _partnerId = args?.partnerId;
     _partnerName = args?.partnerName;
+    _status = args?.status;
+    _scope = args?.scope ?? 'all';
     _load();
   }
 
@@ -51,6 +62,17 @@ class _OutstandingInvoicesScreenState extends State<OutstandingInvoicesScreen> {
   }
 
   String get _title {
+    final status = _status;
+    if (status != null) {
+      final base = switch (status) {
+        'overdue' => 'Overdue Invoices',
+        'paid' => 'Paid Invoices',
+        _ => 'All Invoices',
+      };
+      final partner = _partnerName;
+      if (partner != null && partner.isNotEmpty) return '$base · $partner';
+      return _scope == 'top3' ? '$base · Top 3 · $_year' : '$base · $_year';
+    }
     final partner = _partnerName;
     if (partner != null && partner.isNotEmpty) {
       return 'Invoices · $partner';
@@ -63,30 +85,68 @@ class _OutstandingInvoicesScreenState extends State<OutstandingInvoicesScreen> {
     return 'Outstanding Invoices';
   }
 
+  Future<ClientInvoicesPage> _fetch() async {
+    final status = _status;
+    if (status != null) {
+      return _repo.fetchClientInvoices(
+        status: status,
+        year: _year,
+        scope: _scope,
+        partnerId: _partnerId,
+        keyword: _keyword,
+      );
+    }
+    final items = await _repo.fetchOutstandingInvoices(
+      year: _year,
+      month: _month,
+      partnerId: _partnerId,
+      keyword: _keyword,
+    );
+    return ClientInvoicesPage(
+      items: items,
+      total: items.length,
+      hasMore: false,
+    );
+  }
+
   Future<void> _load() async {
+    // Only the latest request may update the list (search typing, refresh).
+    final gen = ++_requestGen;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final items = await _repo.fetchOutstandingInvoices(
-        year: _year,
-        month: _month,
-        partnerId: _partnerId,
-        keyword: _keyword,
-      );
-      if (!mounted) return;
+      final page = await _fetch();
+      if (!mounted || gen != _requestGen) return;
       setState(() {
-        _items = items;
+        _items = page.items;
+        _total = page.total;
+        _hasMore = page.hasMore;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || gen != _requestGen) return;
       setState(() {
         _loading = false;
         _error = 'Could not load invoices.';
       });
+      if (_items.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not refresh invoices.')),
+        );
+      }
     }
+  }
+
+  String get _emptyMessage {
+    if (_keyword.isNotEmpty) return 'No matches for “$_keyword”.';
+    return switch (_status) {
+      'overdue' => 'No overdue invoices for $_year.',
+      'paid' => 'No paid invoices for $_year.',
+      'invoiced' => 'No invoices for $_year.',
+      _ => 'No outstanding invoices.',
+    };
   }
 
   void _onSearch(String value) {
@@ -122,21 +182,33 @@ class _OutstandingInvoicesScreenState extends State<OutstandingInvoicesScreen> {
             : ListView.separated(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-                itemCount: _items.isEmpty ? 1 : _items.length,
+                itemCount: _items.isEmpty
+                    ? 1
+                    : _items.length + (_hasMore ? 1 : 0),
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
                 itemBuilder: (context, index) {
                   if (_items.isEmpty) {
+                    final failed = _error != null;
+                    return ClientsStateMessage(
+                      icon: failed
+                          ? Icons.cloud_off_rounded
+                          : _keyword.isEmpty
+                              ? Icons.receipt_long_rounded
+                              : Icons.search_off_rounded,
+                      message: _error ?? _emptyMessage,
+                      onRetry: failed ? _load : null,
+                    );
+                  }
+                  if (index >= _items.length) {
                     return Padding(
-                      padding: const EdgeInsets.only(top: 48),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
-                        _error ??
-                            (_keyword.isEmpty
-                                ? 'No outstanding invoices.'
-                                : 'No matches for “$_keyword”.'),
+                        'Showing the first ${_items.length} of $_total '
+                        'invoices. Search to narrow the list.',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontSize: 13,
-                          color: Colors.white70,
+                          fontSize: 11,
+                          color: ClientsVendorsTheme.labelTextSoft,
                         ),
                       ),
                     );
@@ -161,6 +233,7 @@ class _InvoiceCard extends StatelessWidget {
       case 'due_soon':
         return ClientsVendorsTheme.amountDueOpen;
       case 'partial':
+      case 'paid':
         return ClientsVendorsTheme.amountPaid;
       default:
         return const Color(0xFFF6E05E);
@@ -239,7 +312,7 @@ class _InvoiceCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.poppins(
                           fontSize: 11,
-                          color: Colors.white70,
+                          color: ClientsVendorsTheme.labelText,
                         ),
                       ),
                     ],
@@ -334,7 +407,7 @@ class _MetaCell extends StatelessWidget {
       children: [
         Text(
           label,
-          style: GoogleFonts.poppins(fontSize: 10, color: Colors.white60),
+          style: GoogleFonts.poppins(fontSize: 10, color: ClientsVendorsTheme.labelTextSoft),
         ),
         const SizedBox(height: 2),
         Text(
@@ -368,7 +441,7 @@ class _MoneyRow extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: GoogleFonts.poppins(fontSize: 11, color: Colors.white70),
+            style: GoogleFonts.poppins(fontSize: 11, color: ClientsVendorsTheme.labelText),
           ),
         ),
         Text(

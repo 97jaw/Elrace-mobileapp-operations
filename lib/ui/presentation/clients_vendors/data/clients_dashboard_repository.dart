@@ -215,6 +215,129 @@ class ClientsDashboardData {
   }
 }
 
+/// `/api/clients/overdue_summary` — the four tiles at the top of the Clients
+/// screen for one year. Every value comes from the backend.
+class ClientsOverdueSummary {
+  const ClientsOverdueSummary({
+    required this.isAuthorized,
+    required this.year,
+    required this.totalOverdue,
+    required this.totalOverdueFormatted,
+    required this.overdueInvoiceCount,
+    required this.totalInvoiced,
+    required this.totalInvoicedFormatted,
+    required this.totalPaid,
+    required this.totalPaidFormatted,
+    required this.overduePercentOfInvoiced,
+  });
+
+  final bool isAuthorized;
+  final int year;
+  final double totalOverdue;
+  final String totalOverdueFormatted;
+  final int overdueInvoiceCount;
+  final double totalInvoiced;
+  final String totalInvoicedFormatted;
+  final double totalPaid;
+  final String totalPaidFormatted;
+  final double overduePercentOfInvoiced;
+
+  /// "42% of total invoiced" / "42.5% of total invoiced".
+  String get overduePercentLabel {
+    final pct = overduePercentOfInvoiced;
+    final text = pct % 1 == 0 ? pct.toStringAsFixed(0) : pct.toStringAsFixed(1);
+    return '$text% of total invoiced';
+  }
+
+  factory ClientsOverdueSummary.fromJson(Map<String, dynamic> json) {
+    String money(String key) => (json[key] as String?) ?? 'AED 0.00';
+    return ClientsOverdueSummary(
+      isAuthorized: json['is_authorized'] == true,
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      totalOverdue: (json['total_overdue'] as num?)?.toDouble() ?? 0,
+      totalOverdueFormatted: money('total_overdue_formatted'),
+      overdueInvoiceCount: (json['overdue_invoice_count'] as num?)?.toInt() ?? 0,
+      totalInvoiced: (json['total_invoiced'] as num?)?.toDouble() ?? 0,
+      totalInvoicedFormatted: money('total_invoiced_formatted'),
+      totalPaid: (json['total_paid'] as num?)?.toDouble() ?? 0,
+      totalPaidFormatted: money('total_paid_formatted'),
+      overduePercentOfInvoiced:
+          (json['overdue_percent_of_invoiced'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+/// One client's share of the year's overdue amount. [clientId] is null for the
+/// "Others" bucket.
+class ClientOverdueShare {
+  const ClientOverdueShare({
+    required this.clientId,
+    required this.name,
+    required this.logo,
+    required this.amount,
+    required this.percent,
+  });
+
+  final int? clientId;
+  final String name;
+  final String logo;
+  final double amount;
+  final double percent;
+
+  bool get isOthers => clientId == null;
+
+  /// "49%" / "48.8%".
+  String get percentLabel =>
+      '${percent % 1 == 0 ? percent.toStringAsFixed(0) : percent.toStringAsFixed(1)}%';
+
+  factory ClientOverdueShare.fromJson(Map<String, dynamic> json) {
+    final rawLogo = (json['logo'] as String?)?.trim() ?? '';
+    return ClientOverdueShare(
+      clientId: (json['client_id'] as num?)?.toInt(),
+      name: (json['name'] as String?)?.trim() ?? '',
+      logo: rawLogo.isEmpty || rawLogo.startsWith('http')
+          ? rawLogo
+          : 'https://erp.elrace.com$rawLogo',
+      amount: (json['overdue_amount'] as num?)?.toDouble() ?? 0,
+      percent: (json['percent'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+/// `/api/clients/overdue_by_client` — [items] is the top N plus "Others" (the
+/// compact chart), [allItems] every client (the expanded view).
+class ClientsOverdueByClient {
+  const ClientsOverdueByClient({
+    required this.isAuthorized,
+    required this.year,
+    required this.totalOverdue,
+    required this.items,
+    required this.allItems,
+  });
+
+  final bool isAuthorized;
+  final int year;
+  final double totalOverdue;
+  final List<ClientOverdueShare> items;
+  final List<ClientOverdueShare> allItems;
+
+  factory ClientsOverdueByClient.fromJson(Map<String, dynamic> json) {
+    List<ClientOverdueShare> parse(dynamic raw) => raw is List
+        ? raw
+            .whereType<Map>()
+            .map((e) => ClientOverdueShare.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const [];
+    return ClientsOverdueByClient(
+      isAuthorized: json['is_authorized'] == true,
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      totalOverdue: (json['total_overdue'] as num?)?.toDouble() ?? 0,
+      items: parse(json['items']),
+      allItems: parse(json['all_items']),
+    );
+  }
+}
+
 class ClientsDashboardRepository {
   static const _base = 'https://erp.elrace.com/api';
   static const _timeout = Duration(seconds: 15);
@@ -244,6 +367,43 @@ class ClientsDashboardRepository {
       return ClientsDashboardData.empty(year: year);
     }
     return ClientsDashboardData.fromJson(data);
+  }
+
+  /// Throws when the backend fails, so the UI can show an error state instead
+  /// of zeros that look like real accounting figures.
+  Future<ClientsOverdueSummary> fetchOverdueSummary({
+    required int year,
+    String scope = 'all',
+    int? partnerId,
+  }) async {
+    final result = await _post('/clients/overdue_summary', {
+      'year': year,
+      'scope': scope,
+      if (scope == 'client' && partnerId != null && partnerId > 0)
+        'partner_id': partnerId,
+    });
+    final data = _unwrap(result);
+    if (data == null) {
+      throw StateError('Clients overdue summary unavailable');
+    }
+    return ClientsOverdueSummary.fromJson(data);
+  }
+
+  /// Throws when the backend fails, so the UI shows an error instead of an
+  /// empty chart that would read as "nothing overdue".
+  Future<ClientsOverdueByClient> fetchOverdueByClient({
+    required int year,
+    int topN = 6,
+  }) async {
+    final result = await _post('/clients/overdue_by_client', {
+      'year': year,
+      'top_n': topN,
+    });
+    final data = _unwrap(result);
+    if (data == null) {
+      throw StateError('Clients overdue by client unavailable');
+    }
+    return ClientsOverdueByClient.fromJson(data);
   }
 
   Future<ClientsPartnerOptionsPage> fetchPartners({
