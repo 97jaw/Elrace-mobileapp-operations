@@ -94,6 +94,10 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   _BusTab get _activeTab => _BusTab.values[_tabs.index];
 
+  /// Ticking and submitting need a complete, healthy answer for the range.
+  bool _submitAllowed(BusAttendanceDay? day) =>
+      day != null && !day.disabled && !day.hasError && !day.truncated;
+
   BusAttendanceQuery get _range => BusAttendanceQuery(_from, _to);
 
   Future<void> _resolveSiteLocation(
@@ -342,11 +346,14 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       },
     );
     if (!mounted || entries.isEmpty) return;
+    final allowed = _submitAllowed(
+      ref.read(busAttendanceRangeProvider(_range)).asData?.value,
+    );
     setState(() {
       for (final entry in entries) {
         if (entry.employeeId == id) {
           _captured[key] = entry;
-          _selected.add(key);
+          if (allowed) _selected.add(key);
         }
       }
     });
@@ -368,7 +375,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     }
 
     final day = ref.read(busAttendanceRangeProvider(_range)).asData?.value;
-    if (day == null || day.disabled || day.hasError) return;
+    if (day == null || !_submitAllowed(day)) return;
 
     final TimesheetProjectBuckets buckets;
     try {
@@ -615,18 +622,19 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     return TmScaffold(
       glassTitle: 'Bus Attendance',
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      bottomNavigationBar: _selected.isEmpty
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: _BusSubmitButton(
-                  count: _selected.length,
-                  busy: _submitting,
-                  onPressed: _submit,
+      bottomNavigationBar:
+          _selected.isEmpty || !_submitAllowed(dayAsync.asData?.value)
+              ? null
+              : SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: _BusSubmitButton(
+                      count: _selected.length,
+                      busy: _submitting,
+                      onPressed: _submit,
+                    ),
+                  ),
                 ),
-              ),
-            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -694,6 +702,15 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (day.truncated)
+                    const _BusNotice(
+                      icon: Icons.warning_amber_rounded,
+                      text: 'Showing partial data. Choose a shorter date '
+                          'range to see everyone. Submit is off for this '
+                          'range.',
+                      color: Color(0xFFB45309),
+                      background: Color(0xFFFEF3C7),
+                    ),
                   _resultLine(day),
                   Expanded(
                     child: TabBarView(
@@ -832,7 +849,9 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   Widget _resultLine(BusAttendanceDay day) {
     final visible = _visible(_people(day), _activeTab);
-    final showSelect = _activeTab != _BusTab.submitted && visible.any(_ready);
+    final showSelect = _submitAllowed(day) &&
+        _activeTab != _BusTab.submitted &&
+        visible.any(_ready);
     if (!showSelect) return const SizedBox(height: 4);
     return Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -870,6 +889,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
 
   Widget _list(BusAttendanceDay day, _BusTab tab) {
     final visible = _visible(_people(day), tab);
+    final allowed = _submitAllowed(day);
 
     return RefreshIndicator(
       color: TimesheetModuleColors.accent,
@@ -902,12 +922,12 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
           final row = visible[index];
           final showDate = tab == _BusTab.missing &&
               (index == 0 || _rowYmd(visible[index - 1]) != _rowYmd(row));
-          if (!showDate) return _card(row);
+          if (!showDate) return _card(row, allowed);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _DayHeader(label: _dayLabel(row)),
-              _card(row),
+              _card(row, allowed),
             ],
           );
         },
@@ -915,7 +935,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     );
   }
 
-  Widget _card(BusAttendanceRow row) {
+  Widget _card(BusAttendanceRow row, bool canSubmit) {
     final key = _key(row);
     final submitted = _submitted(row);
     final ready = _ready(row);
@@ -946,7 +966,7 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       showBreak: false,
       startLabel: _clock(row.busIn),
       subtitle: row.empId,
-      leading: ready && key != null
+      leading: canSubmit && ready && key != null
           ? Checkbox(
               value: _selected.contains(key),
               activeColor: TimesheetModuleColors.accent,
@@ -1153,6 +1173,49 @@ class _DateBox extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _BusNotice extends StatelessWidget {
+  const _BusNotice({
+    required this.icon,
+    required this.text,
+    required this.color,
+    required this.background,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(TimesheetModuleLayout.cardRadiusMd),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TimesheetModuleTypography.caption().copyWith(
+                color: color,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
