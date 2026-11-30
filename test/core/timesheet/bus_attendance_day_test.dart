@@ -22,7 +22,9 @@ void main() {
       });
       expect(day.truncated, isFalse);
       expect(day.submitEnabled, isTrue);
-      expect(day.canSubmit, isTrue);
+      expect(day.canStage, isTrue);
+      // No shadow_mode from an older server: not a pilot request.
+      expect(day.canSubmit, isFalse);
     });
 
     test('only an explicit false turns submit off', () {
@@ -53,22 +55,84 @@ void main() {
       }
     });
 
-    test('canSubmit needs submit_enabled and a complete range', () {
-      BusAttendanceDay day({bool truncated = false, bool enabled = true}) =>
+    test('shadow_mode is read and defaults to not a pilot request', () {
+      expect(
+        BusAttendanceDay.fromJson({'date': '2026-11-25', 'shadow_mode': true})
+            .shadowMode,
+        isTrue,
+      );
+      for (final raw in <Object?>[false, null, 'false', 0, '']) {
+        expect(
+          BusAttendanceDay.fromJson({'date': '2026-11-25', 'shadow_mode': raw})
+              .shadowMode,
+          isFalse,
+          reason: '$raw',
+        );
+      }
+      expect(
+        BusAttendanceDay.fromJson({'date': '2026-11-25'}).shadowMode,
+        isFalse,
+      );
+    });
+
+    test('canSubmit needs submit_enabled, a complete range and shadow mode',
+        () {
+      BusAttendanceDay day({
+        bool truncated = false,
+        bool enabled = true,
+        bool shadow = true,
+      }) =>
           BusAttendanceDay(
             date: '2026-11-25',
             truncated: truncated,
             submitEnabled: enabled,
+            shadowMode: shadow,
           );
       expect(day().canSubmit, isTrue);
+      expect(day().submitBlockedReason, isNull);
       expect(day(enabled: false).canSubmit, isFalse);
       expect(day(truncated: true).canSubmit, isFalse);
-      expect(day(truncated: true, enabled: false).canSubmit, isFalse);
+      expect(day(shadow: false).canSubmit, isFalse);
+    });
+
+    test('staging does not depend on shadow mode or truncation', () {
+      const base = BusAttendanceDay(date: '2026-11-25');
+      expect(base.canStage, isTrue);
+      expect(
+        const BusAttendanceDay(date: '2026-11-25', truncated: true).canStage,
+        isTrue,
+      );
+      expect(
+        const BusAttendanceDay(date: '2026-11-25', submitEnabled: false)
+            .canStage,
+        isFalse,
+      );
+    });
+
+    test('the blocked reason names the pilot gate for non-pilot foremen', () {
+      const notPilot = BusAttendanceDay(date: '2026-11-25');
+      expect(
+        notPilot.submitBlockedReason,
+        'Submit available for pilot foremen only',
+      );
+      const partial = BusAttendanceDay(
+        date: '2026-11-25',
+        truncated: true,
+        shadowMode: true,
+      );
+      expect(partial.submitBlockedReason, contains('Partial data'));
+      const off = BusAttendanceDay(
+        date: '2026-11-25',
+        submitEnabled: false,
+        shadowMode: true,
+      );
+      expect(off.submitBlockedReason, 'Submit is turned off');
     });
 
     test('error and disabled days never allow submit', () {
       final day = DateTime(2026, 11, 25);
       expect(BusAttendanceDay.disabled(day).canSubmit, isFalse);
+      expect(BusAttendanceDay.disabled(day).canStage, isFalse);
       expect(
         BusAttendanceDay.error(date: day, code: 'BUS_ERROR', message: 'x')
             .canSubmit,

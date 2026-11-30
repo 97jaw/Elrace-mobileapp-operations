@@ -109,6 +109,14 @@ Print Timesheet: always prints REAL timesheets (shadow branch removed on the bac
 - Bus API facts from the 30 Nov probe (foreman 2264): page size max 100 (101 returns 400); `from`/`to` as UTC `Z` equals `+04:00`; naive or date-only values return 400; a request without `foremanCode` returns 200 with data (our endpoint blocks an empty file ID before any call); `sourceFreshAt` was ~25 min behind.
 - Known data gaps: 21, 23 (almost only IN) and 24 Nov. About half of employee-days have only an IN. Open questions to the bus team: the 5,115 vs 5,207 count for 1-25 Nov, overnight OUT dates, data delay, and the site arrival/departure date.
 
+### 5b. To Submit staging tab (30 Nov, on the branch, not pushed)
+- Tabs: **Bus · Missing · To Submit · Submitted** (counts in the labels). Checkboxes and "Select all ready" are gone.
+- Bus card: small green **To Submit** button (complete In+Out, within 5 days, `submit_enabled` on) moves the labour to To Submit. **Move all ready to To Submit** (Bus tab only) moves all ready ones. A successful 1:1 camera capture on Missing goes to To Submit by itself.
+- To Submit card has **Remove** (back to Bus / Missing), a "Camera" chip for camera rows and an "Updated" chip when the bus changed In/Out after staging.
+- **Submit & Confirm (n)** shows only on To Submit, when n > 0. Flow unchanged (confirm sheet, project + break once, one request per labour, stop on first failure). A labour leaves To Submit only after its own submit succeeds.
+- **Saved on the phone** per foreman (`BusToSubmitStore`, key `tm_bus_to_submit_v1_<foremanId>`), with no 1-hour expiry: kept until submitted, removed, or older than the 5-day window. Camera rows keep their capture (lat/lon, face audit, captured_at). On load the list is re-applied to fresh bus data: submitted on the server is dropped; changed In/Out takes the server values and shows "Updated".
+- **Submit gate:** backend `shadow_mode` (same `_ts_shadow_mode()` rule as the timesheet shadow pilot). Not in the pilot: To Submit shows normally, the button is off with "Submit available for pilot foremen only". `truncated` and `submit_enabled=false` also turn it off.
+
 ## 6. Release checklist (when D2 is settled)
 1. Rebase `feat/bus-attendance` on latest main; resolve conflicts; `flutter analyze` (changed files clean).
 2. Device test (iPhone + Android): home layout, Your Team via people icon, PDF list, Bus tabs/paging/range, camera on Missing (incl. spoof test: photo/video/another screen), submit loop creates one Odoo line per labour with bus times, Submitted greyed, My Timesheets real data + Edit within 5 days, Print Timesheet real PDF, pilot foreman unaffected.

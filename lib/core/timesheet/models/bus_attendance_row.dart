@@ -46,6 +46,20 @@ class BusAttendanceRow {
 
   bool get isSubmitted => submitted;
 
+  /// Dubai work date of this row; [fallback] for a single-day answer.
+  String workDate(String fallback) {
+    final raw = (date ?? '').trim();
+    return raw.length >= 10 ? raw.substring(0, 10) : fallback;
+  }
+
+  /// `employeeId|YYYY-MM-DD`, the key used to stage and match a row.
+  /// Null for a punch with no Odoo employee.
+  String? stagingKey(String fallbackDate) {
+    final id = employeeId;
+    if (id == null) return null;
+    return '$id|${workDate(fallbackDate)}';
+  }
+
   factory BusAttendanceRow.fromJson(
     Map<String, dynamic> json, {
     bool inTeam = true,
@@ -95,6 +109,7 @@ class BusAttendanceDay {
     this.notInTeam = const [],
     this.truncated = false,
     this.submitEnabled = true,
+    this.shadowMode = false,
     this.disabled = false,
     this.errorCode,
     this.errorMessage,
@@ -113,15 +128,33 @@ class BusAttendanceDay {
   /// that does not send the field (older build) still allows submit, and only
   /// an explicit `false` makes the screen view-only.
   final bool submitEnabled;
+
+  /// True when this request runs in the timesheet shadow pilot, so a submit
+  /// goes to the pilot table. Missing from an older server means not a pilot
+  /// request, and submit stays off.
+  final bool shadowMode;
   final bool disabled;
   final String? errorCode;
   final String? errorMessage;
 
   bool get hasError => (errorCode ?? '').isNotEmpty;
 
-  /// Ticking and submitting need a complete, healthy answer for the range
-  /// and the server switch turned on.
-  bool get canSubmit => !disabled && !hasError && !truncated && submitEnabled;
+  /// Moving a labour to To Submit needs a healthy answer and the server
+  /// switch turned on.
+  bool get canStage => !disabled && !hasError && submitEnabled;
+
+  /// Final submit needs a complete range, the server switch, and a pilot
+  /// request (shadow mode).
+  bool get canSubmit => canStage && !truncated && shadowMode;
+
+  /// Why Submit & Confirm is off, or null when it is allowed.
+  String? get submitBlockedReason {
+    if (disabled || hasError) return 'Bus data is not available';
+    if (!submitEnabled) return 'Submit is turned off';
+    if (!shadowMode) return 'Submit available for pilot foremen only';
+    if (truncated) return 'Partial data. Choose a shorter range to submit.';
+    return null;
+  }
 
   factory BusAttendanceDay.disabled(DateTime date) {
     return BusAttendanceDay(date: _ymd(date), disabled: true);
@@ -147,6 +180,7 @@ class BusAttendanceDay {
       notInTeam: _rows(json['not_in_team'], inTeam: false),
       truncated: tmBoolFromJson(json['truncated']),
       submitEnabled: _enabledOrDefault(json['submit_enabled']),
+      shadowMode: tmBoolFromJson(json['shadow_mode']),
     );
   }
 }

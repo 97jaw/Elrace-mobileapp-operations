@@ -33,25 +33,7 @@ abstract final class TimesheetCaptureSessionStore {
       'date': args.date.toIso8601String(),
       'saved_at': DateTime.now().toIso8601String(),
       'captures': [
-        for (final entry in captures)
-          {
-            'match_score': entry.matchScore,
-            if (entry.verifyLead != null) 'verify_lead': entry.verifyLead,
-            if (entry.verifyCohortSize != null)
-              'verify_cohort_size': entry.verifyCohortSize,
-            if (entry.verifyUsedNoCohortBar != null)
-              'verify_used_no_cohort_bar': entry.verifyUsedNoCohortBar,
-            'captured_at': entry.capturedAt.toIso8601String(),
-            'employee': {
-              'id': entry.employee.id,
-              'employee_id': entry.employee.employeeId,
-              'name': entry.employee.name,
-              'file_id': entry.employee.fileId,
-              'image': entry.employee.image,
-              'job_position': entry.employee.jobPosition,
-            },
-            'draft': entry.draft.toJson(),
-          },
+        for (final entry in captures) encodeEntry(entry),
       ],
     };
     await prefs.setString(_prefsKey, jsonEncode(payload));
@@ -106,41 +88,64 @@ abstract final class TimesheetCaptureSessionStore {
       final captures = <TimesheetCaptureSessionEntry>[];
       for (final item in capturesRaw) {
         if (item is! Map) continue;
-        final empMap = item['employee'];
-        final draftMap = item['draft'];
-        if (empMap is! Map || draftMap is! Map) continue;
-        captures.add(
-          TimesheetCaptureSessionEntry(
-            employee: TimesheetOdooEmployee(
-              id: int.tryParse(empMap['id']?.toString() ?? '') ?? 0,
-              employeeId:
-                  int.tryParse(empMap['employee_id']?.toString() ?? '') ?? 0,
-              name: empMap['name']?.toString() ?? '',
-              fileId: empMap['file_id']?.toString(),
-              image: empMap['image']?.toString(),
-              jobPosition: empMap['job_position']?.toString(),
-            ),
-            matchScore:
-                double.tryParse(item['match_score']?.toString() ?? '') ?? 0,
-            verifyLead: double.tryParse(item['verify_lead']?.toString() ?? ''),
-            verifyCohortSize:
-                int.tryParse(item['verify_cohort_size']?.toString() ?? ''),
-            verifyUsedNoCohortBar: switch (item['verify_used_no_cohort_bar']) {
-              final bool b => b,
-              _ => null,
-            },
-            draft: AttendanceCaptureDraft.fromJson(draftMap),
-            capturedAt:
-                DateTime.tryParse(item['captured_at']?.toString() ?? '') ??
-                    DateTime.now(),
-          ),
-        );
+        final entry = decodeEntry(item);
+        if (entry != null) captures.add(entry);
       }
       if (captures.isEmpty) return null;
       return (args: args, captures: captures, savedAt: savedAt);
     } catch (_) {
       return null;
     }
+  }
+
+  /// One capture as JSON. Shared by every local store that keeps captures.
+  static Map<String, dynamic> encodeEntry(TimesheetCaptureSessionEntry entry) {
+    return {
+      'match_score': entry.matchScore,
+      if (entry.verifyLead != null) 'verify_lead': entry.verifyLead,
+      if (entry.verifyCohortSize != null)
+        'verify_cohort_size': entry.verifyCohortSize,
+      if (entry.verifyUsedNoCohortBar != null)
+        'verify_used_no_cohort_bar': entry.verifyUsedNoCohortBar,
+      'captured_at': entry.capturedAt.toIso8601String(),
+      'employee': {
+        'id': entry.employee.id,
+        'employee_id': entry.employee.employeeId,
+        'name': entry.employee.name,
+        'file_id': entry.employee.fileId,
+        'image': entry.employee.image,
+        'job_position': entry.employee.jobPosition,
+      },
+      'draft': entry.draft.toJson(),
+    };
+  }
+
+  /// Inverse of [encodeEntry]. Null when the employee or draft is missing.
+  static TimesheetCaptureSessionEntry? decodeEntry(Map<dynamic, dynamic> item) {
+    final empMap = item['employee'];
+    final draftMap = item['draft'];
+    if (empMap is! Map || draftMap is! Map) return null;
+    return TimesheetCaptureSessionEntry(
+      employee: TimesheetOdooEmployee(
+        id: int.tryParse(empMap['id']?.toString() ?? '') ?? 0,
+        employeeId: int.tryParse(empMap['employee_id']?.toString() ?? '') ?? 0,
+        name: empMap['name']?.toString() ?? '',
+        fileId: empMap['file_id']?.toString(),
+        image: empMap['image']?.toString(),
+        jobPosition: empMap['job_position']?.toString(),
+      ),
+      matchScore: double.tryParse(item['match_score']?.toString() ?? '') ?? 0,
+      verifyLead: double.tryParse(item['verify_lead']?.toString() ?? ''),
+      verifyCohortSize:
+          int.tryParse(item['verify_cohort_size']?.toString() ?? ''),
+      verifyUsedNoCohortBar: switch (item['verify_used_no_cohort_bar']) {
+        final bool b => b,
+        _ => null,
+      },
+      draft: AttendanceCaptureDraft.fromJson(draftMap),
+      capturedAt: DateTime.tryParse(item['captured_at']?.toString() ?? '') ??
+          DateTime.now(),
+    );
   }
 
   static Future<void> clear() async {
