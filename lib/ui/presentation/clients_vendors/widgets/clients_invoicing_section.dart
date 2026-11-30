@@ -4,13 +4,13 @@ import 'package:el_race/core/clients_vendors/clients_vendors_route_names.dart';
 import 'package:el_race/ui/presentation/clients_vendors/data/clients_dashboard_repository.dart';
 import 'package:el_race/ui/presentation/clients_vendors/theme/clients_vendors_theme.dart';
 import 'package:el_race/ui/presentation/clients_vendors/widgets/clients_list_chrome.dart';
+import 'package:el_race/ui/presentation/clients_vendors/widgets/clients_overdue_by_client_card.dart';
 import 'package:el_race/ui/presentation/clients_vendors/widgets/clients_overdue_summary_section.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 
-/// Filters + invoicing line chart + Amount Due / Amount Paid tiles.
+/// Filters + overdue tiles, the Overdue by Client chart and the Amount Due /
+/// Amount Paid pill.
 class ClientsInvoicingSection extends StatefulWidget {
   const ClientsInvoicingSection({super.key});
 
@@ -32,7 +32,6 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
   ClientsDashboardData? _data;
   bool _loading = true;
   String? _error;
-  int? _touchedIndex;
 
   @override
   void initState() {
@@ -118,9 +117,23 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
           onClientTap: _openClientPicker,
         ),
         const SizedBox(height: 14),
+        // The chart owns its fetch; only the pill below waits on the dashboard.
+        ClientsOverdueByClientCard(year: _year),
+        const SizedBox(height: 14),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              _error!,
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                color: Colors.white70,
+              ),
+            ),
+          ),
         if (_loading && _data == null)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 48),
+            padding: EdgeInsets.symmetric(vertical: 18),
             child: Center(
               child: CircularProgressIndicator(
                 color: Colors.white70,
@@ -128,35 +141,7 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
               ),
             ),
           )
-        else ...[
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                _error!,
-                style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  color: Colors.white70,
-                ),
-              ),
-            ),
-          _ChartCard(
-            months: data.months,
-            year: _year,
-            touchedIndex: _touchedIndex,
-            onTouched: (i) => setState(() => _touchedIndex = i),
-            onMonthTap: (month) {
-              Navigator.of(context).pushNamed(
-                ClientsVendorsRouteNames.outstandingInvoices,
-                arguments: OutstandingInvoicesArgs(
-                  year: _year,
-                  month: month,
-                ),
-              );
-            },
-            loading: _loading,
-          ),
-          const SizedBox(height: 14),
+        else
           _MetricsPill(
             amountDueFormatted: data.amountDueFormatted,
             amountDueIsOverdue: data.amountDueIsOverdue,
@@ -173,7 +158,6 @@ class _ClientsInvoicingSectionState extends State<ClientsInvoicingSection> {
               );
             },
           ),
-        ],
       ],
     );
   }
@@ -634,293 +618,6 @@ class _ClientPickTile extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _ChartCard extends StatelessWidget {
-  const _ChartCard({
-    required this.months,
-    required this.year,
-    required this.touchedIndex,
-    required this.onTouched,
-    required this.onMonthTap,
-    required this.loading,
-  });
-
-  final List<ClientsDashboardMonthPoint> months;
-  final int year;
-  final int? touchedIndex;
-  final ValueChanged<int?> onTouched;
-  final ValueChanged<int> onMonthTap;
-  final bool loading;
-
-  static final _aed = NumberFormat.currency(
-    locale: 'en_AE',
-    symbol: 'AED ',
-    decimalDigits: 2,
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final spots = <FlSpot>[
-      for (var i = 0; i < months.length; i++)
-        FlSpot(i.toDouble(), months[i].amount),
-    ];
-    final maxAmount =
-        months.fold<double>(0, (m, e) => e.amount > m ? e.amount : m);
-    final maxY = maxAmount <= 0 ? 1000.0 : maxAmount * 1.15;
-
-    return Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.identity()
-        ..setEntry(3, 2, 0.0014)
-        ..rotateX(0.04)
-        ..rotateY(-0.02),
-      child: Container(
-        height: 260,
-        padding: const EdgeInsets.fromLTRB(8, 16, 12, 8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              ClientsVendorsTheme.cardGradientTop,
-              ClientsVendorsTheme.cardGradientBottom,
-            ],
-          ),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-          boxShadow: [
-            BoxShadow(
-              color:
-                  ClientsVendorsTheme.cardGradientBottom.withValues(alpha: 0.50),
-              blurRadius: 24,
-              offset: const Offset(0, 16),
-              spreadRadius: -6,
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.30),
-              blurRadius: 14,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            LineChart(
-              LineChartData(
-                minX: 0,
-                maxX: 11,
-                minY: 0,
-                maxY: maxY,
-                clipData: const FlClipData.all(),
-                gridData: const FlGridData(show: false),
-                borderData: FlBorderData(show: false),
-                lineTouchData: LineTouchData(
-                  enabled: true,
-                  handleBuiltInTouches: true,
-                  touchSpotThreshold: 28,
-                  getTouchedSpotIndicator: (bar, indexes) {
-                    return indexes.map((index) {
-                      return TouchedSpotIndicatorData(
-                        FlLine(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          strokeWidth: 1,
-                          dashArray: const [4, 4],
-                        ),
-                        FlDotData(
-                          show: true,
-                          getDotPainter: (spot, percent, barData, i) {
-                            return FlDotCirclePainter(
-                              radius: 5,
-                              color: Colors.white,
-                              strokeWidth: 0,
-                            );
-                          },
-                        ),
-                      );
-                    }).toList();
-                  },
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => ClientsVendorsTheme.tooltipBg,
-                    tooltipBorderRadius: BorderRadius.circular(10),
-                    tooltipPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    fitInsideHorizontally: true,
-                    fitInsideVertically: true,
-                    getTooltipItems: (touched) {
-                      return touched.map((t) {
-                        final i = t.x.round().clamp(0, months.length - 1);
-                        final m = months[i];
-                        final monthName =
-                            DateFormat.MMMM().format(DateTime(year, m.month));
-                        final inv = m.invoiceCount == 1
-                            ? '1 Invoice'
-                            : '${m.invoiceCount} Invoices';
-                        return LineTooltipItem(
-                          '${_aed.format(m.amount)}\n',
-                          GoogleFonts.poppins(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: '$monthName $year: $inv',
-                              style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w400,
-                                color: Colors.white70,
-                              ),
-                            ),
-                          ],
-                        );
-                      }).toList();
-                    },
-                  ),
-                  touchCallback: (event, response) {
-                    if (!event.isInterestedForInteractions ||
-                        response?.lineBarSpots == null ||
-                        response!.lineBarSpots!.isEmpty) {
-                      onTouched(null);
-                      return;
-                    }
-                    final monthIndex = response.lineBarSpots!.first.x.round();
-                    onTouched(monthIndex);
-                    // Open invoice list only on a deliberate tap (not drag).
-                    if (event is FlTapUpEvent) {
-                      final month = monthIndex + 1;
-                      if (month >= 1 && month <= 12) {
-                        onMonthTap(month);
-                      }
-                    }
-                  },
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 42,
-                      interval: maxY / 4,
-                      getTitlesWidget: (value, meta) {
-                        if (value < 0 || value > maxY) {
-                          return const SizedBox.shrink();
-                        }
-                        return Text(
-                          _shortAxis(value),
-                          style: GoogleFonts.poppins(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w500,
-                            color: ClientsVendorsTheme.axisLabel,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 26,
-                      interval: 1,
-                      getTitlesWidget: (value, meta) {
-                        final i = value.round();
-                        if (i < 0 || i >= months.length || i % 2 != 0) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            months[i].label,
-                            style: GoogleFonts.poppins(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w500,
-                              color: ClientsVendorsTheme.axisLabel,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                extraLinesData: ExtraLinesData(
-                  horizontalLines: [
-                    if (touchedIndex != null &&
-                        touchedIndex! >= 0 &&
-                        touchedIndex! < months.length)
-                      HorizontalLine(
-                        y: months[touchedIndex!].amount,
-                        color: Colors.white.withValues(alpha: 0.35),
-                        strokeWidth: 1,
-                        dashArray: const [4, 4],
-                      ),
-                  ],
-                ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: spots,
-                    isCurved: true,
-                    curveSmoothness: 0.35,
-                    color: ClientsVendorsTheme.chartLine,
-                    barWidth: 2.5,
-                    isStrokeCapRound: true,
-                    dotData: const FlDotData(show: false),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.white.withValues(alpha: 0.28),
-                          Colors.white.withValues(alpha: 0.02),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              duration: const Duration(milliseconds: 250),
-            ),
-            if (loading)
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: const Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static String _shortAxis(double value) {
-    if (value >= 1000000) {
-      return '${(value / 1000000).toStringAsFixed(1)}M';
-    }
-    if (value >= 1000) {
-      return '${(value / 1000).toStringAsFixed(value >= 10000 ? 0 : 1)}K';
-    }
-    return value.toInt().toString();
   }
 }
 

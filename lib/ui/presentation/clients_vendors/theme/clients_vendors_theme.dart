@@ -38,5 +38,16 @@ class ClientsVendorsTheme {
   /// Green accent for the Total Invoiced / Total Paid summary tiles.
   static const kpiGreen = Color(0xFF34D399);
 
+  /// Overdue-by-client ranking: biggest = red, then orange, amber, then blues.
+  static const rankRed = amountDueOverdue;
+  static const rankOrange = amountDueOpen;
+  static const rankAmber = Color(0xFFF6C85F);
+  static const rankBlues = <Color>[
+    Color(0xFF63B3ED),
+    amountPaid,
+    Color(0xFF5A78A8),
+  ];
+  static const rankOthers = Color(0xFF9AA8BD);
+
   static const iconAccent = Color(0xFF3CC6FC);
 }
