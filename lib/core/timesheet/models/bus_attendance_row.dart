@@ -93,6 +93,8 @@ class BusAttendanceDay {
     this.sourceFreshAt,
     this.labours = const [],
     this.notInTeam = const [],
+    this.truncated = false,
+    this.submitEnabled = false,
     this.disabled = false,
     this.errorCode,
     this.errorMessage,
@@ -102,6 +104,14 @@ class BusAttendanceDay {
   final String? sourceFreshAt;
   final List<BusAttendanceRow> labours;
   final List<BusAttendanceRow> notInTeam;
+
+  /// The server stopped paging the bus API (`max_pages`), so the list may be
+  /// missing days. Missing from an older server means complete.
+  final bool truncated;
+
+  /// Server switch for submitting from bus data. Missing from an older
+  /// server means off, so the screen stays view-only.
+  final bool submitEnabled;
   final bool disabled;
   final String? errorCode;
   final String? errorMessage;
@@ -130,6 +140,8 @@ class BusAttendanceDay {
       sourceFreshAt: _nullableText(json['source_fresh_at']),
       labours: _rows(json['labours']),
       notInTeam: _rows(json['not_in_team'], inTeam: false),
+      truncated: tmBoolFromJson(json['truncated']),
+      submitEnabled: tmBoolFromJson(json['submit_enabled']),
     );
   }
 }
