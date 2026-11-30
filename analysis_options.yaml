@@ -12,6 +12,7 @@ include: package:flutter_lints/flutter.yaml
 analyzer:
   exclude:
     - lib/core/biometric/face_recognition/QUICK_START_EXAMPLE.dart
+    - deleted_files/**
 
 linter:
   rules:
