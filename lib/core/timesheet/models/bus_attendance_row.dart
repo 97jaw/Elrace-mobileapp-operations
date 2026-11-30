@@ -184,6 +184,49 @@ class BusAttendanceQuery {
   int get hashCode => Object.hash(fromDay, toDay);
 }
 
+/// Longest bus attendance range the app asks for, in days (inclusive).
+const int kBusAttendanceMaxDays = 7;
+
+/// The range after the user picks one bound. It keeps at most
+/// [kBusAttendanceMaxDays] days and never goes past [today]. The bound the
+/// user did not touch moves only when it has to.
+BusAttendanceQuery busRangeAfterPick({
+  required DateTime from,
+  required DateTime to,
+  required DateTime picked,
+  required bool pickedFrom,
+  required DateTime today,
+}) {
+  DateTime day(DateTime v) => DateTime(v.year, v.month, v.day);
+  int span(DateTime a, DateTime b) =>
+      DateTime.utc(b.year, b.month, b.day)
+          .difference(DateTime.utc(a.year, a.month, a.day))
+          .inDays +
+      1;
+
+  final limit = day(today);
+  var start = day(from);
+  var end = day(to);
+  final chosen = day(picked).isAfter(limit) ? limit : day(picked);
+  if (pickedFrom) {
+    start = chosen;
+    if (end.isBefore(start)) end = start;
+    if (span(start, end) > kBusAttendanceMaxDays) {
+      end = DateTime(
+          start.year, start.month, start.day + kBusAttendanceMaxDays - 1);
+      if (end.isAfter(limit)) end = limit;
+    }
+  } else {
+    end = chosen;
+    if (start.isAfter(end)) start = end;
+    if (span(start, end) > kBusAttendanceMaxDays) {
+      start =
+          DateTime(end.year, end.month, end.day - (kBusAttendanceMaxDays - 1));
+    }
+  }
+  return BusAttendanceQuery(start, end);
+}
+
 String _ymd(DateTime value) {
   final y = value.year.toString().padLeft(4, '0');
   final m = value.month.toString().padLeft(2, '0');

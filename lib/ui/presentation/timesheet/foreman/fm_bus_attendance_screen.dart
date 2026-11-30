@@ -168,17 +168,19 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       initialDate: current.isAfter(today) ? today : current,
       firstDate: DateTime(2000),
       lastDate: today,
+      helpText: 'Select date (up to $kBusAttendanceMaxDays days)',
     );
     if (picked == null || !mounted) return;
-    final day = DateTime(picked.year, picked.month, picked.day);
+    final next = busRangeAfterPick(
+      from: _from,
+      to: _to,
+      picked: picked,
+      pickedFrom: isFrom,
+      today: today,
+    );
     setState(() {
-      if (isFrom) {
-        _from = day;
-        if (_to.isBefore(_from)) _to = _from;
-      } else {
-        _to = day;
-        if (_from.isAfter(_to)) _from = _to;
-      }
+      _from = next.fromDay;
+      _to = next.toDay;
       _selected.clear();
       _captured.clear();
       _localSubmitted.clear();
@@ -644,8 +646,25 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
           _tabBar(dayAsync.asData?.value),
           Expanded(
               child: dayAsync.when(
-            loading: () => const TimesheetLoadingState(
-              style: TimesheetLoadingStyle.list,
+            loading: () => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'Loading bus data…',
+                    textAlign: TextAlign.center,
+                    style: TimesheetModuleTypography.caption().copyWith(
+                      color: TimesheetModuleColors.warmMuted,
+                    ),
+                  ),
+                ),
+                const Expanded(
+                  child: TimesheetLoadingState(
+                    style: TimesheetLoadingStyle.list,
+                  ),
+                ),
+              ],
             ),
             error: (_, __) => _scrollFill(
               onRefresh: _refresh,
