@@ -46,6 +46,20 @@ class BusAttendanceRow {
 
   bool get isSubmitted => submitted;
 
+  /// Dubai work date of this row; [fallback] for a single-day answer.
+  String workDate(String fallback) {
+    final raw = (date ?? '').trim();
+    return raw.length >= 10 ? raw.substring(0, 10) : fallback;
+  }
+
+  /// `employeeId|YYYY-MM-DD`, the key used to stage and match a row.
+  /// Null for a punch with no Odoo employee.
+  String? stagingKey(String fallbackDate) {
+    final id = employeeId;
+    if (id == null) return null;
+    return '$id|${workDate(fallbackDate)}';
+  }
+
   factory BusAttendanceRow.fromJson(
     Map<String, dynamic> json, {
     bool inTeam = true,
