@@ -46,6 +46,7 @@ class _AttendanceCheckInActivityState extends State<AttendanceCheckInActivity>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       unawaited(_controller.refreshContext());
+      unawaited(_controller.retryLocationIfNeeded());
     }
   }
 
@@ -168,7 +169,7 @@ class _AttendanceCheckInActivityState extends State<AttendanceCheckInActivity>
                         ),
                       ),
                     ),
-                  if (state.error != null)
+                  if (state.locationFailure != null || state.error != null)
                     Positioned(
                       left: 14.w,
                       right: 14.w,
@@ -181,12 +182,46 @@ class _AttendanceCheckInActivityState extends State<AttendanceCheckInActivity>
                             horizontal: 12.w,
                             vertical: 8.h,
                           ),
-                          child: Text(
-                            state.error!,
-                            style: GoogleFonts.poppins(
-                              fontSize: 11.sp,
-                              color: Colors.white,
-                            ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  state.locationFailure?.message ??
+                                      state.error!,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11.sp,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              if (state.locationFailure?.canOpenSettings ??
+                                  false)
+                                TextButton(
+                                  onPressed: () => unawaited(
+                                    state.locationFailure!.openSettings(),
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 8.w,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: Text(
+                                    'Open Settings',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11.sp,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: Colors.white,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),

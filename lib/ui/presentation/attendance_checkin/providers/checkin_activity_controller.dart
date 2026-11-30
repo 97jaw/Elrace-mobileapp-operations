@@ -5,6 +5,7 @@ import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_templa
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/services/checkin_geofence_service.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/services/checkin_route_service.dart';
+import 'package:el_race/ui/presentation/attendance_checkin/utils/checkin_location_failure.dart';
 import 'package:el_race/ui/presentation/home_screen/repository/location_reop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -14,6 +15,7 @@ class CheckinActivityState {
   const CheckinActivityState({
     this.loading = true,
     this.error,
+    this.locationFailure,
     this.context,
     this.userPosition,
     this.selectedProject,
@@ -27,6 +29,10 @@ class CheckinActivityState {
 
   final bool loading;
   final String? error;
+
+  /// Why there is no GPS fix, kept apart from [error] so a location problem
+  /// shows a banner on the map and never replaces the whole screen.
+  final CheckinLocationFailure? locationFailure;
   final CheckinContextModel? context;
   final Position? userPosition;
   final CheckinAllowedProject? selectedProject;
@@ -40,6 +46,7 @@ class CheckinActivityState {
   CheckinActivityState copyWith({
     bool? loading,
     String? error,
+    CheckinLocationFailure? locationFailure,
     CheckinContextModel? context,
     Position? userPosition,
     CheckinAllowedProject? selectedProject,
@@ -50,11 +57,15 @@ class CheckinActivityState {
     bool? routeLoading,
     List<CheckinAllowedProject>? checkinProjects,
     bool clearError = false,
+    bool clearLocationFailure = false,
     bool clearSelectedProject = false,
   }) {
     return CheckinActivityState(
       loading: loading ?? this.loading,
       error: clearError ? null : (error ?? this.error),
+      locationFailure: clearLocationFailure
+          ? null
+          : (locationFailure ?? this.locationFailure),
       context: context ?? this.context,
       userPosition: userPosition ?? this.userPosition,
       selectedProject:
@@ -126,6 +137,13 @@ class CheckinActivityController extends ChangeNotifier {
     }
   }
 
+  /// Tries GPS again, e.g. after the user comes back from Settings.
+  /// Does nothing while the map already has a fix.
+  Future<void> retryLocationIfNeeded() async {
+    if (_state.locationFailure == null || _state.userPosition != null) return;
+    await _startLocationUpdates();
+  }
+
   Future<void> refreshContext() async {
     try {
       final results = await Future.wait([
@@ -176,7 +194,9 @@ class CheckinActivityController extends ChangeNotifier {
       // Only surface the error when we have no location at all; a stale
       // last-known fix is still usable until the stream delivers a fresh one.
       if (_state.userPosition == null) {
-        _state = _state.copyWith(error: e.toString());
+        _state = _state.copyWith(
+          locationFailure: CheckinLocationFailure.from(e),
+        );
         notifyListeners();
       }
     }
@@ -190,7 +210,9 @@ class CheckinActivityController extends ChangeNotifier {
       _applyUserPosition,
       onError: (Object e) {
         if (_state.userPosition != null) return;
-        _state = _state.copyWith(error: e.toString());
+        _state = _state.copyWith(
+          locationFailure: CheckinLocationFailure.from(e),
+        );
         notifyListeners();
       },
     );
@@ -199,7 +221,11 @@ class CheckinActivityController extends ChangeNotifier {
   void _applyUserPosition(Position position, {bool forceNotify = false}) {
     final hadPosition = _state.userPosition != null;
     final wasInside = _state.isInsideGeofence;
-    _state = _state.copyWith(userPosition: position, clearError: true);
+    _state = _state.copyWith(
+      userPosition: position,
+      clearError: true,
+      clearLocationFailure: true,
+    );
     if (!_state.userManuallySelectedProject) {
       _autoSelectProject(notify: false);
     } else {

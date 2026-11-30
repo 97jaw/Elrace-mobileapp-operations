@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:el_race/ui/presentation/attendance_checkin/providers/checkin_activity_controller.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/utils/checkin_location_failure.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -91,6 +92,29 @@ void main() {
         expect(text.toLowerCase(), isNot(contains('kclerror')));
         expect(text, isNotEmpty);
       }
+    });
+  });
+
+  group('CheckinActivityState location failure', () {
+    const denied = CheckinLocationFailure(CheckinLocationIssue.denied);
+
+    test('is kept apart from the screen error', () {
+      final state = const CheckinActivityState().copyWith(
+        locationFailure: denied,
+      );
+      expect(state.locationFailure, denied);
+      expect(state.error, isNull);
+    });
+
+    test('survives unrelated updates and clears on request', () {
+      final state = const CheckinActivityState()
+          .copyWith(locationFailure: denied)
+          .copyWith(loading: false, clearError: true);
+      expect(state.locationFailure, denied);
+      expect(
+        state.copyWith(clearLocationFailure: true).locationFailure,
+        isNull,
+      );
     });
   });
 }
