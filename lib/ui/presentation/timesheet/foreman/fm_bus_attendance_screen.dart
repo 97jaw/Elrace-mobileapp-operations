@@ -293,6 +293,18 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
         _usesBusTimes(row);
   }
 
+  /// Why a complete bus row has no "To Submit" button, shown on its card.
+  String? _stageBlockReason(BusAttendanceRow row, BusAttendanceDay? day) {
+    if (!row.isComplete || row.unknown || _submitted(row) || _isStaged(row)) {
+      return null;
+    }
+    if (day == null) return null;
+    if (!day.canStage) return day.submitBlockedReason;
+    if (!_withinSubmitWindow(_rowYmd(row))) return 'Older than 5 days';
+    if (!_usesBusTimes(row)) return 'Bus times unreadable';
+    return null;
+  }
+
   int _rank(BusAttendanceRow row) {
     if (_submitted(row)) return 3;
     if (row.isComplete) return 0;
@@ -879,7 +891,8 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
     final counts = {
       _BusTab.bus: bus,
       _BusTab.missing: missing,
-      _BusTab.submitted: submitted,
+      // The tab holds the ready-to-submit list and the submitted records.
+      _BusTab.submitted: submitted + _staged.length,
     };
     final labels = {
       _BusTab.bus: 'Bus',
@@ -1120,8 +1133,8 @@ class _FmBusAttendanceScreenState extends ConsumerState<FmBusAttendanceScreen>
       action = const _SubmittedChip();
     } else if (canStage) {
       action = _ToSubmitButton(onTap: () => _moveToSubmit(row));
-    } else if (row.isComplete && _withinSubmitWindow(_rowYmd(row))) {
-      action = const _LiveTick();
+    } else if (_stageBlockReason(row, day) case final reason?) {
+      action = _MembershipChip(label: reason);
     } else if (row.status == 'missing_out') {
       action = const _WaitingOutChip();
     } else if (showCamera) {
@@ -1627,29 +1640,6 @@ class _StagedActions extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _LiveTick extends StatelessWidget {
-  const _LiveTick();
-
-  @override
-  Widget build(BuildContext context) {
-    const tick = Color(0xFF16A34A);
-    return Tooltip(
-      message: 'On the bus',
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: tick.withValues(alpha: 0.16),
-        ),
-        child: const SizedBox(
-          width: 42,
-          height: 42,
-          child: Icon(Icons.check_circle_rounded, size: 32, color: tick),
-        ),
-      ),
     );
   }
 }
