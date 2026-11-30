@@ -4,9 +4,10 @@ Owner: M Jawad. Read first: `HANDOFF_bus_attendance_timesheet.md` (functional), 
 This file is the **current truth**. Where it differs from TASK_BUS1, this file wins.
 
 Repos / branches
-- Mobile: `Elrace-mobileapp-operations`, branch **`feat/bus-attendance`** (from main, 24 commits, last `b80d92f`).
+- Mobile: `Elrace-mobileapp-operations`, branch **`feat/bus-attendance`** (from main, 0 behind). Later commits add the 30 Nov plan below (docs, `truncated`, `submit_enabled`, 7-day range, D5).
   **Not pushed, not merged.** main is still the live app (1.0.38+106).
-- Backend: `odoo14-clients`, branch **`elrace-addons`** (LIVE). All bus commits are pushed and deployed.
+- Backend: `odoo14-clients`, branch **`elrace-addons`** (LIVE). Bus commits up to `cc3e8b79f` are pushed and deployed.
+  Three newer commits (`truncated`, `submit_enabled`, empty `foremanCode` test) are **local, not pushed, not deployed**.
 - Commits: author `M Jawad <jawad@elrace.com>`, no Co-authored-by trailer. Backend work only on elrace-addons (no new branch).
 - Other parked branch: `feat/notification-tap-switch` (tap-open switch, NOT for this release). Do not merge it here.
 
@@ -61,11 +62,12 @@ System parameters (Settings → Technical → System Parameters; UI clears cache
 | Key | Default | Note |
 |---|---|---|
 | `elrace.bus_att.api_key` | '' | **Required.** Rotate before go-live (old keys were shared in chat). |
-| `elrace.bus_att.foreman_mode` | current-roster | `historical` to switch back |
-| `elrace.bus_att.max_pages` | 20 | raise to 200 for long ranges |
+| `elrace.bus_att.foreman_mode` | current-roster | Keep `current-roster`. `historical` (and no mode) returned 0 rows for 1-25 Nov on foreman 2264 in the 30 Nov probe. Reassignments move history to the foreman a labour is assigned to now. |
+| `elrace.bus_att.max_pages` | 20 | **Set to 100 on the server (config only).** One month for foreman 2264 is 62 pages (6,116 rows, ~38 s). The app asks for at most 7 days (~14 pages). |
 | `elrace.bus_att.timeout_s` | 15 | |
 | `elrace.bus_att.base_url` | attendance.elrace.com/api-management/api/v1 | |
-| `elrace.bus_att.enabled` | False | currently ignored by code (D1) |
+| `elrace.bus_att.enabled` | False | currently ignored by code (D1 deferred, no `check_only`) |
+| `elrace.bus_att.submit_enabled` | False | noupdate. Returned as `submit_enabled`. False = the app is view-only. Set True only after the site arrival/departure data is in (Phase 3). |
 | `elrace.timesheet_capture_location_required` | True | False = nobody needs the site gate |
 Employee switch: `x_ts_skip_location_check` (Mobile Employee Config). Column on `hr_employee` must be pre-created with
 `SET lock_timeout='3s'; ALTER TABLE hr_employee ADD COLUMN IF NOT EXISTS x_ts_skip_location_check boolean;` before `-u emp_mobile_conf`.
@@ -90,15 +92,24 @@ Print Timesheet: always prints REAL timesheets (shadow branch removed on the bac
 ## 5. Open decisions / known gaps
 | # | Item | Status / proposal |
 |---|---|---|
-| D1 | Bus endpoint flag removed (always on) | Decide before release: restore `check_only` + `elrace.bus_att.enabled` so the home box can be hidden/shown from the server. |
-| D2 | Site IN/OUT from bus team (Option A) | **Blocking production submit.** When it arrives: switch B3 grouping to siteIn/siteOut/hours, show site name. |
+| D1 | Bus endpoint flag removed (always on) | **Deferred.** The home Bus box stays always visible. `submit_enabled` (below) controls submit instead. |
+| D2 | Site arrival / site departure from the bus team (Option A) | **Blocking production submit.** Needed per labour per day: time arrived at site and time left site only (no accommodation punches, no site name). Then hours = OUT - IN and set `submit_enabled` True. Bus team has not confirmed a date. |
 | D3 | Camera labours get confirm-sheet times (manual-ish) | Accepted for now (same as today's capture). Revisit if "camera in + camera out" is required. |
 | D4 | Bus data gaps (21, 24 Nov) | Bus team verifying. |
-| D5 | Friendly iOS/Android location errors (kCLErrorDomain error 1 = permission denied) on check-in map | Not done. Map to clear messages + "Open Settings". |
+| D5 | Friendly iOS/Android location errors (kCLErrorDomain error 1 = permission denied) on check-in map | **Done** on the branch (check-in controller only, `LocationRepo` unchanged): plain messages + "Open Settings", retry on resume. Device test still needed. |
 | D6 | API key rotation | Before go-live. |
 | D7 | User manual for mobile attendance | Separate ticket (TASK_Mobile_Attendance_User_Manual.pdf). |
 
-## 6. Release checklist (when D1/D2 are settled)
+### 5a. Behaviour added 30 Nov (on the branch)
+- **Range:** Bus Attendance date range is at most 7 days (default today). While loading it shows "Loading bus data…".
+- **`truncated`** (backend, true when `max_pages` was hit): the app shows a warning banner and **submit is off for that range**.
+- **`submit_enabled`** (backend param, default False): when false the screen is **view-only**: no checkboxes, no "Select all ready", no "Submit & Confirm", banner "Viewing only — submit opens after site arrival data". Cards, tabs and the camera stay. A server without the field counts as false.
+- **Missing tab:** unchanged. A team member with no bus record keeps the camera button (this replaces the older "mark absent" idea).
+- **Camera labours** still use the confirm-sheet times (D3).
+- Bus API facts from the 30 Nov probe (foreman 2264): page size max 100 (101 returns 400); `from`/`to` as UTC `Z` equals `+04:00`; naive or date-only values return 400; a request without `foremanCode` returns 200 with data (our endpoint blocks an empty file ID before any call); `sourceFreshAt` was ~25 min behind.
+- Known data gaps: 21, 23 (almost only IN) and 24 Nov. About half of employee-days have only an IN. Open questions to the bus team: the 5,115 vs 5,207 count for 1-25 Nov, overnight OUT dates, data delay, and the site arrival/departure date.
+
+## 6. Release checklist (when D2 is settled)
 1. Rebase `feat/bus-attendance` on latest main; resolve conflicts; `flutter analyze` (changed files clean).
 2. Device test (iPhone + Android): home layout, Your Team via people icon, PDF list, Bus tabs/paging/range, camera on Missing (incl. spoof test: photo/video/another screen), submit loop creates one Odoo line per labour with bus times, Submitted greyed, My Timesheets real data + Edit within 5 days, Print Timesheet real PDF, pilot foreman unaffected.
 3. Bump version (e.g. 1.0.39+107), merge to main, build release (no `SHOW_UAEPASS_BUTTON=false`).
