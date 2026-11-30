@@ -326,6 +326,38 @@ class ApprovalBloc extends Bloc<ApprovalEvent, ApprovalState> {
     return await http.post(url, headers: headers, body: body);
   }
 
+  bool _looksLikeUnderValidation(String message) =>
+      message.toLowerCase().contains('under validation');
+
+  /// Re-sends the approve once. Returns the server's success message when the
+  /// request turns out to be approved, otherwise null (keep the original error).
+  Future<String?> _verifyApprovalRecorded({
+    required String userId,
+    required String requestId,
+    required String action,
+    required String? comment,
+    required String type,
+  }) async {
+    try {
+      final response = await _sendApprovalRequest(
+        userId: userId,
+        requestId: requestId,
+        action: action,
+        comment: comment,
+        type: type,
+      );
+      if (response.statusCode != 200) return null;
+      final parsed = _parseApprovalResponse(jsonDecode(response.body));
+      debugPrint(
+        '🔎 [ApprovalBloc] Verify after "under validation" -> success=${parsed.isSuccess}, message=${parsed.message}',
+      );
+      return parsed.isSuccess ? parsed.message : null;
+    } catch (e) {
+      debugPrint('🔎 [ApprovalBloc] Verify failed: $e');
+      return null;
+    }
+  }
+
   Future<void> _onApproveRequest(
       ApproveRequest event, Emitter<ApprovalState> emit) async {
     final currentExpandedItems = state.expandedItems;
@@ -419,6 +451,25 @@ class ApprovalBloc extends Bloc<ApprovalEvent, ApprovalState> {
               userApproved = true;
               successMessages.add(parsed.message);
               break;
+            }
+
+            // "The operation is under validation" is often raised by the server
+            // AFTER it recorded the approval, so Odoo shows the request as
+            // approved while this call reports an error. Ask once more: the
+            // server answers "already approved" when nothing is left to accept.
+            if (_looksLikeUnderValidation(parsed.message)) {
+              final verified = await _verifyApprovalRecorded(
+                userId: userId,
+                requestId: event.requestId,
+                action: action,
+                comment: event.comment ?? "Request approved.",
+                type: event.type,
+              );
+              if (verified != null) {
+                userApproved = true;
+                successMessages.add(verified);
+                break;
+              }
             }
 
             failureReason = '${parsed.message} [action=$action]';

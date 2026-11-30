@@ -18,6 +18,10 @@ class ApprovalActionButtons extends StatelessWidget {
   final void Function(String result)? onResult;
   /// Called when server says record is rejected / needs restart validation.
   final VoidCallback? onRejectedLocked;
+
+  /// Called after any failed approve/reject so the screen can reload the record
+  /// (the server may have approved it before reporting the error).
+  final VoidCallback? onFailure;
   final bool disabled;
   final String? selectedAction;
   final List<String> userIds;
@@ -42,6 +46,7 @@ class ApprovalActionButtons extends StatelessWidget {
     required this.type,
     this.onResult,
     this.onRejectedLocked,
+    this.onFailure,
     this.disabled = false,
     this.selectedAction,
     required this.userIds,
@@ -67,6 +72,9 @@ class ApprovalActionButtons extends StatelessWidget {
     final isWarning = ApprovalRejectedBanner.messageLooksRejected(message);
     if (!isSuccess && isWarning) {
       onRejectedLocked?.call();
+    }
+    if (!isSuccess) {
+      onFailure?.call();
     }
     await showApprovalMessagePopup(
       context,

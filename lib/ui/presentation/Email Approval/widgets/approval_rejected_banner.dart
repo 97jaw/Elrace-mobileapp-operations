@@ -139,6 +139,55 @@ class ApprovalRejectedBanner extends StatelessWidget {
   }
 }
 
+/// Shown instead of the Approve / Reject bar when every review step of the
+/// request is already approved (e.g. approved from Odoo or an earlier tap).
+class ApprovalAlreadyApprovedBanner extends StatelessWidget {
+  const ApprovalAlreadyApprovedBanner({super.key});
+
+  static const String message = 'This request is already approved.';
+
+  /// True when the form payload lists review steps and all of them are approved.
+  static bool isAlreadyApproved(Map<String, dynamic> formData) {
+    if (ApprovalRejectedBanner.isRejected(formData)) return false;
+    final approvals = formData['approvals'];
+    if (approvals is! List || approvals.isEmpty) return false;
+    return approvals.every((a) =>
+        a is Map &&
+        '${a['validation_status'] ?? ''}'.trim().toLowerCase() == 'approved');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF2E7D32);
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 12.tw, vertical: 10.th),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE8F5E9),
+        borderRadius: BorderRadius.circular(12.tr),
+        border: Border.all(color: const Color(0xFF81C784)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.check_circle_rounded, color: green, size: 20.tsp),
+          SizedBox(width: 8.tw),
+          Expanded(
+            child: Text(
+              'APPROVED  ·  $message',
+              style: GoogleFonts.poppins(
+                fontSize: 12.tsp,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+                color: const Color(0xFF1B5E20),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Centered result popup for approve/reject outcomes (success or info/error).
 Future<void> showApprovalMessagePopup(
   BuildContext context, {

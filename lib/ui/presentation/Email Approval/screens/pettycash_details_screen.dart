@@ -999,6 +999,12 @@ class _PettyCashDetailsScreenState extends State<PettyCashDetailsScreen> {
             if (!mounted) return;
             setState(() => _rejectedLocked = true);
           },
+          // The server may have approved it before answering with an error:
+          // reload so the form shows the real state ("already approved").
+          onFailure: () {
+            if (!mounted) return;
+            _fetchPettyCashDetails();
+          },
         ),
       ),
     );
@@ -1235,6 +1241,9 @@ class _PettyCashDetailsScreenState extends State<PettyCashDetailsScreen> {
     final isRejected =
         _rejectedLocked || ApprovalRejectedBanner.isRejected(_formData);
     final rejectedMessage = ApprovalRejectedBanner.messageFromForm(_formData);
+    final alreadyApproved = !isRejected &&
+        ApprovalAlreadyApprovedBanner.isAlreadyApproved(_formData);
+    final hideApprovalBar = isRejected || alreadyApproved;
     final apiComment = _normalizeApiComment(_pick([
       _formData['api_comment'],
       _formData['comment'],
@@ -1263,7 +1272,14 @@ class _PettyCashDetailsScreenState extends State<PettyCashDetailsScreen> {
 
     final userId = ApprovalBloc.resolveActingUserId();
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    // When the request is already approved the list behind this screen is
+    // stale, so leaving must report "changed" (true) to make it refresh.
+    return PopScope(
+      canPop: !alreadyApproved,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && alreadyApproved) Navigator.of(context).pop(true);
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: ApprovalsOverviewTheme.overlay,
       child: Scaffold(
         backgroundColor: ApprovalsOverviewTheme.screenBase,
@@ -1281,6 +1297,9 @@ class _PettyCashDetailsScreenState extends State<PettyCashDetailsScreen> {
                 ContextualGlassChromeHeader(
                   title: requestNo.isNotEmpty ? requestNo : 'Petty Cash',
                   showBack: true,
+                  onBack: alreadyApproved
+                      ? () => Navigator.of(context).pop(true)
+                      : null,
                   onLightSurface: true,
                   transparentGlassBar: false,
                   scrimTopOpacity: 0,
@@ -1333,7 +1352,7 @@ class _PettyCashDetailsScreenState extends State<PettyCashDetailsScreen> {
                                           16.tw,
                                           0,
                                           16.tw,
-                                          (isRejected
+                                          (hideApprovalBar
                                                   ? (hasAttachments
                                                       ? 72.th
                                                       : 24.th)
@@ -1349,6 +1368,9 @@ class _PettyCashDetailsScreenState extends State<PettyCashDetailsScreen> {
                                               ApprovalRejectedBanner(
                                                 message: rejectedMessage,
                                               ),
+                                              SizedBox(height: 8.th),
+                                            ] else if (alreadyApproved) ...[
+                                              const ApprovalAlreadyApprovedBanner(),
                                               SizedBox(height: 8.th),
                                             ],
                                             _glassSectionCard(
@@ -1410,10 +1432,10 @@ class _PettyCashDetailsScreenState extends State<PettyCashDetailsScreen> {
                                     left: 16.tw,
                                     right: 16.tw,
                                     bottom: context.systemBottomInset +
-                                        (isRejected ? 8.th : 72.th),
+                                        (hideApprovalBar ? 8.th : 72.th),
                                     child: _viewAttachmentsButton(),
                                   ),
-                                if (!isRejected)
+                                if (!hideApprovalBar)
                                   Positioned(
                                     left: 16.tw,
                                     right: 16.tw,
@@ -1430,6 +1452,7 @@ class _PettyCashDetailsScreenState extends State<PettyCashDetailsScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
