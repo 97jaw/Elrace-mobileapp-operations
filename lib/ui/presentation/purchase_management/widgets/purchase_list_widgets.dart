@@ -1,5 +1,6 @@
 import 'package:el_race/core/utils/responsive_breakpoints.dart';
 import 'package:el_race/ui/presentation/purchase_management/theme/purchase_theme.dart';
+import 'package:el_race/ui/presentation/purchase_management/utils/purchase_number_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -70,6 +71,9 @@ class PurchaseSearchBar extends StatelessWidget {
 }
 
 /// Horizontal filter chip row for Purchase Management list screens.
+///
+/// [counts] is parallel to [filters]; a null entry means “unknown” — the chip
+/// shows no count (never a fake 0).
 class PurchaseFilterChips extends StatelessWidget {
   const PurchaseFilterChips({
     super.key,
@@ -77,6 +81,7 @@ class PurchaseFilterChips extends StatelessWidget {
     required this.labels,
     required this.selected,
     required this.onSelect,
+    this.counts,
     this.dense = false,
   });
 
@@ -84,6 +89,7 @@ class PurchaseFilterChips extends StatelessWidget {
   final List<String> labels;
   final String selected;
   final ValueChanged<String> onSelect;
+  final List<int?>? counts;
   final bool dense;
 
   @override
@@ -101,6 +107,7 @@ class PurchaseFilterChips extends StatelessWidget {
               if (i > 0) SizedBox(width: 8.tw),
               _PurchaseFilterChip(
                 label: labels[i],
+                count: (counts != null && i < counts!.length) ? counts![i] : null,
                 isSelected: filters[i] == selected,
                 onTap: () => onSelect(filters[i]),
               ),
@@ -117,19 +124,23 @@ class _PurchaseFilterChip extends StatelessWidget {
     required this.label,
     required this.isSelected,
     required this.onTap,
+    this.count,
   });
 
   final String label;
+  final int? count;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final countText =
+        count == null ? null : formatPurchaseCompact(count!);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: EdgeInsets.symmetric(horizontal: 16.tw, vertical: 8.th),
+        padding: EdgeInsets.symmetric(horizontal: 14.tw, vertical: 8.th),
         decoration: BoxDecoration(
           gradient: isSelected
               ? const LinearGradient(
@@ -156,13 +167,38 @@ class _PurchaseFilterChip extends StatelessWidget {
                 ]
               : null,
         ),
-        child: Text(
-          label,
-          style: GoogleFonts.poppins(
-            fontSize: 12.tsp,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? Colors.white : PurchaseTheme.textSecondary,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 12.tsp,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? Colors.white : PurchaseTheme.textSecondary,
+              ),
+            ),
+            if (countText != null) ...[
+              SizedBox(width: 6.tw),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 6.tw, vertical: 1.th),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? Colors.white.withValues(alpha: 0.22)
+                      : PurchaseTheme.accentBlue.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  countText,
+                  style: GoogleFonts.poppins(
+                    fontSize: 10.tsp,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? Colors.white : PurchaseTheme.accentDeep,
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

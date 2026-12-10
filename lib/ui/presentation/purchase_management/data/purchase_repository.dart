@@ -380,7 +380,7 @@ class PurchaseRepository {
     return preview.pdfUrls.first;
   }
 
-  Future<({List<InvoiceReceivingItem> items, bool hasMore})>
+  Future<({List<InvoiceReceivingItem> items, bool hasMore, int total})>
       fetchInvoiceReceiving({
     int page = 1,
     int limit = 15,
@@ -397,15 +397,20 @@ class PurchaseRepository {
         if (status.isNotEmpty) 'status': status,
       }, testRole),
     );
-    if (result == null) return (items: <InvoiceReceivingItem>[], hasMore: false);
+    if (result == null) {
+      return (items: <InvoiceReceivingItem>[], hasMore: false, total: 0);
+    }
     final data = _unwrapList(result);
+    final items = data
+        .whereType<Map>()
+        .map((e) =>
+            InvoiceReceivingItem.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    final total = _readTotal(result, 0);
     return (
-      items: data
-          .whereType<Map>()
-          .map((e) =>
-              InvoiceReceivingItem.fromJson(Map<String, dynamic>.from(e)))
-          .toList(),
+      items: items,
       hasMore: _hasMore(result),
+      total: total > 0 ? total : items.length,
     );
   }
 

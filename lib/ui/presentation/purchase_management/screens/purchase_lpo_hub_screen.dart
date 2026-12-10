@@ -51,6 +51,13 @@ class _PurchaseLpoHubScreenState extends State<PurchaseLpoHubScreen> {
   String _keyword = '';
   late String _statusFilter;
   PurchaseListFilters _smartFilters = const PurchaseListFilters();
+  PurchaseHubCards? _cards;
+
+  List<int?> get _filterCounts {
+    final cards = _cards;
+    if (cards == null) return const [null, null, null];
+    return [cards.lpos, cards.lposOpen, cards.lposClosed];
+  }
 
   @override
   void initState() {
@@ -60,7 +67,18 @@ class _PurchaseLpoHubScreenState extends State<PurchaseLpoHubScreen> {
         : widget.initialStatusFilter;
     _scrollController.addListener(_onScroll);
     _searchController.addListener(_onSearchChanged);
+    _loadFilterCounts();
     _fetchItems();
+  }
+
+  Future<void> _loadFilterCounts() async {
+    try {
+      final overview = await _repo.fetchOverview(testRole: widget.testRole);
+      if (!mounted) return;
+      setState(() => _cards = overview.cards);
+    } catch (_) {
+      // Fail-open: chips stay without counts.
+    }
   }
 
   @override
@@ -299,6 +317,7 @@ class _PurchaseLpoHubScreenState extends State<PurchaseLpoHubScreen> {
                     dense: true,
                     filters: _filters,
                     labels: _filterLabels,
+                    counts: _filterCounts,
                     selected: _statusFilter,
                     onSelect: (f) {
                       if (f == _statusFilter) return;
@@ -341,7 +360,9 @@ class _PurchaseLpoHubScreenState extends State<PurchaseLpoHubScreen> {
     }
     return RefreshIndicator(
       color: PurchaseTheme.accentBlue,
-      onRefresh: _fetchItems,
+      onRefresh: () async {
+        await Future.wait([_fetchItems(), _loadFilterCounts()]);
+      },
       child: ListView.builder(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(

@@ -52,6 +52,7 @@ class _PurchaseRfqHubScreenState extends ConsumerState<PurchaseRfqHubScreen> {
   bool _hasMore = false;
   String _keyword = '';
   PurchaseListFilters _smartFilters = const PurchaseListFilters();
+  int? _invoiceReceivingTotal;
 
   bool get _isInvoiceSegment {
     final access = ref.read(purchaseAccessProvider);
@@ -127,6 +128,10 @@ class _PurchaseRfqHubScreenState extends ConsumerState<PurchaseRfqHubScreen> {
           _hasMore = result.hasMore;
           _currentPage = 1;
           _isLoading = false;
+          if (_keyword.isEmpty) {
+            _invoiceReceivingTotal =
+                result.total > 0 ? result.total : result.items.length;
+          }
         });
       } else {
         final result = await _repo.fetchRfqs(
@@ -234,10 +239,49 @@ class _PurchaseRfqHubScreenState extends ConsumerState<PurchaseRfqHubScreen> {
     _fetchItems();
   }
 
+  List<int?> _segmentCounts(PurchaseHubCards? cards) {
+    final access = ref.read(purchaseAccessProvider);
+    final draft = cards?.draftRfqs;
+    final all = cards?.totalRfqs;
+    if (!access.canSeeInvoiceReceiving) {
+      return [draft, all];
+    }
+    return [draft, all, _invoiceReceivingTotal];
+  }
+
+  Future<void> _warmInvoiceReceivingTotal() async {
+    final access = ref.read(purchaseAccessProvider);
+    if (!access.canSeeInvoiceReceiving || _invoiceReceivingTotal != null) {
+      return;
+    }
+    try {
+      final result = await _repo.fetchInvoiceReceiving(
+        page: 1,
+        limit: 1,
+        testRole: widget.testRole,
+      );
+      if (!mounted) return;
+      setState(() {
+        _invoiceReceivingTotal =
+            result.total > 0 ? result.total : result.items.length;
+      });
+    } catch (_) {
+      // Fail-open: tab stays without a count.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final access = ref.watch(purchaseAccessProvider);
+    final overviewAsync = ref.watch(purchaseOverviewProvider);
+    final cards = overviewAsync.asData?.value.cards;
     final itemCount = _isInvoiceSegment ? _invoiceItems.length : _rfqItems.length;
+
+    if (access.canSeeInvoiceReceiving && _invoiceReceivingTotal == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _warmInvoiceReceivingTotal();
+      });
+    }
 
     return Stack(
       children: [
@@ -245,6 +289,7 @@ class _PurchaseRfqHubScreenState extends ConsumerState<PurchaseRfqHubScreen> {
           title: 'RFQs',
           searchController: _searchController,
           segmentLabels: _segmentLabels,
+          segmentCounts: _segmentCounts(cards),
           selectedSegment: _segment,
           onSegmentChanged: _onSegmentChanged,
           onSmartFilterTap: _isInvoiceSegment ? null : _showFilterSheet,

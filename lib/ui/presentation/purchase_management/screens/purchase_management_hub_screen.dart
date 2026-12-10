@@ -161,10 +161,6 @@ class _HubBody extends ConsumerWidget {
                       iconColor: const Color(0xFF0D9488),
                       iconBackground: const Color(0xFFCCFBF1),
                       badge: 'DRAFT',
-                      trendLabel:
-                          '${formatPurchaseCompact(cards.totalRfqs)} total',
-                      trendPositive: true,
-                      subtitle: 'Draft POs',
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -187,11 +183,6 @@ class _HubBody extends ConsumerWidget {
                       iconColor: const Color(0xFF7C3AED),
                       iconBackground: const Color(0xFFEDE9FE),
                       badge: 'TOTAL',
-                      trendLabel: cards.pendingMrs > 0
-                          ? '${formatPurchaseCompact(cards.pendingMrs)} pending'
-                          : 'Clear',
-                      trendPositive: cards.pendingMrs == 0,
-                      subtitle: 'Total',
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -322,7 +313,11 @@ class _RecentInvoicesSection extends ConsumerWidget {
     );
   }
 
-  Widget _titleRow(BuildContext context, {required bool showMore}) {
+  Widget _titleRow(
+    BuildContext context, {
+    required bool showMore,
+    int? totalCount,
+  }) {
     return Row(
       children: [
         Text(
@@ -333,6 +328,24 @@ class _RecentInvoicesSection extends ConsumerWidget {
             color: PurchaseTheme.textPrimary,
           ),
         ),
+        if (totalCount != null) ...[
+          SizedBox(width: 8.tw),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 7.tw, vertical: 2.th),
+            decoration: BoxDecoration(
+              color: PurchaseTheme.accentBlue.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              formatPurchaseCompact(totalCount),
+              style: GoogleFonts.poppins(
+                fontSize: 11.tsp,
+                fontWeight: FontWeight.w700,
+                color: PurchaseTheme.accentDeep,
+              ),
+            ),
+          ),
+        ],
         const Spacer(),
         if (showMore)
           TextButton(
@@ -363,7 +376,7 @@ class _RecentInvoicesSection extends ConsumerWidget {
       loading: () => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _titleRow(context, showMore: false),
+          _titleRow(context, showMore: false, totalCount: null),
           SizedBox(height: 8.th),
           Container(
             height: 100.th,
@@ -387,6 +400,7 @@ class _RecentInvoicesSection extends ConsumerWidget {
             _titleRow(
               context,
               showMore: preview.totalCount > preview.items.length,
+              totalCount: preview.totalCount > 0 ? preview.totalCount : null,
             ),
             SizedBox(height: 8.th),
             Container(

@@ -1,5 +1,6 @@
 import 'package:el_race/core/utils/responsive_breakpoints.dart';
 import 'package:el_race/ui/presentation/purchase_management/theme/purchase_theme.dart';
+import 'package:el_race/ui/presentation/purchase_management/utils/purchase_number_format.dart';
 import 'package:el_race/ui/presentation/purchase_management/widgets/purchase_background.dart';
 import 'package:el_race/ui/presentation/purchase_management/widgets/purchase_glass_header.dart';
 import 'package:el_race/ui/presentation/purchase_management/widgets/purchase_list_widgets.dart';
@@ -18,10 +19,12 @@ class PurchaseHubListScaffold extends StatelessWidget {
     required this.itemCount,
     required this.itemBuilder,
     this.segmentLabels,
+    this.segmentCounts,
     this.selectedSegment = 0,
     this.onSegmentChanged,
     this.filterValues,
     this.filterLabels,
+    this.filterCounts,
     this.selectedFilter = '',
     this.onFilterChanged,
     this.isLoading = false,
@@ -40,10 +43,13 @@ class PurchaseHubListScaffold extends StatelessWidget {
   final int itemCount;
   final PurchaseListItemBuilder itemBuilder;
   final List<String>? segmentLabels;
+  /// Parallel to [segmentLabels]; null entry = hide count (never fake 0).
+  final List<int?>? segmentCounts;
   final int selectedSegment;
   final ValueChanged<int>? onSegmentChanged;
   final List<String>? filterValues;
   final List<String>? filterLabels;
+  final List<int?>? filterCounts;
   final String selectedFilter;
   final ValueChanged<String>? onFilterChanged;
   final bool isLoading;
@@ -74,6 +80,7 @@ class PurchaseHubListScaffold extends StatelessWidget {
                   if (segmentLabels != null && segmentLabels!.isNotEmpty)
                     _SegmentControl(
                       labels: segmentLabels!,
+                      counts: segmentCounts,
                       selected: selectedSegment,
                       onChanged: onSegmentChanged,
                     ),
@@ -109,6 +116,7 @@ class PurchaseHubListScaffold extends StatelessWidget {
                     PurchaseFilterChips(
                       filters: filterValues!,
                       labels: filterLabels!,
+                      counts: filterCounts,
                       selected: selectedFilter,
                       onSelect: onFilterChanged!,
                     ),
@@ -243,10 +251,12 @@ class _SegmentControl extends StatelessWidget {
   const _SegmentControl({
     required this.labels,
     required this.selected,
+    this.counts,
     this.onChanged,
   });
 
   final List<String> labels;
+  final List<int?>? counts;
   final int selected;
   final ValueChanged<int>? onChanged;
 
@@ -265,7 +275,7 @@ class _SegmentControl extends StatelessWidget {
                   onTap: onChanged == null ? null : () => onChanged!(i),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
-                    padding: EdgeInsets.symmetric(vertical: 8.th),
+                    padding: EdgeInsets.symmetric(vertical: 7.th, horizontal: 2.tw),
                     decoration: BoxDecoration(
                       color: selected == i
                           ? PurchaseTheme.accentBlue.withValues(alpha: 0.88)
@@ -273,17 +283,12 @@ class _SegmentControl extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10.tr),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      labels[i],
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontSize: 10.5.tsp,
-                        fontWeight:
-                            selected == i ? FontWeight.w600 : FontWeight.w400,
-                        color: selected == i
-                            ? Colors.white
-                            : PurchaseTheme.textSecondary,
-                      ),
+                    child: _SegmentLabel(
+                      label: labels[i],
+                      count: (counts != null && i < counts!.length)
+                          ? counts![i]
+                          : null,
+                      selected: selected == i,
                     ),
                   ),
                 ),
@@ -291,6 +296,59 @@ class _SegmentControl extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SegmentLabel extends StatelessWidget {
+  const _SegmentLabel({
+    required this.label,
+    required this.selected,
+    this.count,
+  });
+
+  final String label;
+  final int? count;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final countText = count == null ? null : formatPurchaseCompact(count!);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.poppins(
+            fontSize: 10.5.tsp,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: selected ? Colors.white : PurchaseTheme.textSecondary,
+          ),
+        ),
+        if (countText != null) ...[
+          SizedBox(height: 2.th),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 6.tw, vertical: 1.th),
+            decoration: BoxDecoration(
+              color: selected
+                  ? Colors.white.withValues(alpha: 0.22)
+                  : PurchaseTheme.accentBlue.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              countText,
+              style: GoogleFonts.poppins(
+                fontSize: 9.tsp,
+                fontWeight: FontWeight.w700,
+                color: selected ? Colors.white : PurchaseTheme.accentDeep,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

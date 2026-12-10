@@ -90,6 +90,7 @@ class PurchaseHubCards {
     required this.rfqQuotationsReceived,
     required this.draftRfqs,
     required this.mrTotal,
+    this.poStateCounts = const {},
   });
 
   final int waitingRfqs;
@@ -103,6 +104,9 @@ class PurchaseHubCards {
   final int draftRfqs;
   final int mrTotal;
 
+  /// Odoo PO `state` → count (draft / sent / to approve / purchase / done…).
+  final Map<String, int> poStateCounts;
+
   static const empty = PurchaseHubCards(
     waitingRfqs: 0,
     totalRfqs: 0,
@@ -114,6 +118,7 @@ class PurchaseHubCards {
     rfqQuotationsReceived: 0,
     draftRfqs: 0,
     mrTotal: 0,
+    poStateCounts: {},
   );
 
   factory PurchaseHubCards.fromJson(Map<String, dynamic>? json) {
@@ -129,7 +134,14 @@ class PurchaseHubCards {
       rfqQuotationsReceived: _parseInt(json['rfq_quotations_received']),
       draftRfqs: _parseInt(json['draft_rfqs']),
       mrTotal: _parseInt(json['mr_total']),
+      poStateCounts: _parseIntMap(json['po_state_counts']),
     );
+  }
+
+  /// Look up a PO state count; null when the key is absent (UI hides the badge).
+  int? poStateCount(String state) {
+    if (!poStateCounts.containsKey(state)) return null;
+    return poStateCounts[state];
   }
 }
 

@@ -48,6 +48,10 @@ class _DraftInvoiceListScreenState extends State<DraftInvoiceListScreen> {
   String _keyword = '';
   String _statusFilter = '';
 
+  /// Lazy-cached `meta.total` per status filter (null = not loaded yet).
+  final Map<String, int> _statusTotals = {};
+  bool _statusTotalsWarming = false;
+
   static const _statusFilters = [
     '',
     'DRAFT',
@@ -70,12 +74,20 @@ class _DraftInvoiceListScreenState extends State<DraftInvoiceListScreen> {
     'Cancelled',
   ];
 
+  List<int?> get _statusCounts => [
+        for (final status in _statusFilters)
+          _statusTotals.containsKey(status) ? _statusTotals[status] : null,
+      ];
+
   @override
   void initState() {
     super.initState();
     _statusFilter = widget.initialStatusFilter;
     _searchController.addListener(_onSearchChanged);
     _fetchItems();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _warmStatusTotals();
+    });
   }
 
   @override
@@ -111,6 +123,40 @@ class _DraftInvoiceListScreenState extends State<DraftInvoiceListScreen> {
     _fetchItems();
   }
 
+  void _rememberStatusTotal(String status, int total) {
+    if (total < 0) return;
+    _statusTotals[status] = total;
+  }
+
+  /// Background: one lightweight page per status. Does not block the list UI.
+  Future<void> _warmStatusTotals() async {
+    if (_statusTotalsWarming) return;
+    _statusTotalsWarming = true;
+    try {
+      await Future.wait(_statusFilters.map((status) async {
+        if (_statusTotals.containsKey(status)) return;
+        try {
+          final result = await _repo.fetchInvoices(
+            page: 1,
+            limit: 1,
+            status: status,
+            testRole: widget.testRole,
+          );
+          if (!mounted) return;
+          _rememberStatusTotal(
+            status,
+            result.total > 0 ? result.total : result.items.length,
+          );
+        } catch (_) {
+          // Skip this chip; leave count null.
+        }
+      }));
+      if (mounted) setState(() {});
+    } finally {
+      _statusTotalsWarming = false;
+    }
+  }
+
   bool _onScrollNotification(ScrollNotification notification) {
     if (notification is! ScrollUpdateNotification &&
         notification is! OverscrollNotification) {
@@ -143,6 +189,12 @@ class _DraftInvoiceListScreenState extends State<DraftInvoiceListScreen> {
         _total = result.total;
         _currentPage = 1;
         _isLoading = false;
+        if (_keyword.isEmpty) {
+          _rememberStatusTotal(
+            _statusFilter,
+            result.total > 0 ? result.total : result.items.length,
+          );
+        }
       });
       if (kDebugMode) {
         debugPrint(
@@ -231,6 +283,7 @@ class _DraftInvoiceListScreenState extends State<DraftInvoiceListScreen> {
                   PurchaseFilterChips(
                     filters: _statusFilters,
                     labels: _filterLabels,
+                    counts: _statusCounts,
                     selected: _statusFilter,
                     onSelect: _onStatusSelected,
                   ),
