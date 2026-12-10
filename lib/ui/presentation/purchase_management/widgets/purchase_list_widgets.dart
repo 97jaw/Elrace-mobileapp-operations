@@ -64,7 +64,7 @@ class PurchaseSearchBar extends StatelessWidget {
     if (embedded) return field;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(14.tw, 10.th, 14.tw, 4.th),
+      padding: EdgeInsets.fromLTRB(14.tw, 4.th, 14.tw, 4.th),
       child: field,
     );
   }
@@ -97,7 +97,7 @@ class PurchaseFilterChips extends StatelessWidget {
     return Padding(
       padding: dense
           ? EdgeInsets.fromLTRB(14.tw, 0, 14.tw, 2.th)
-          : EdgeInsets.fromLTRB(14.tw, 6.th, 14.tw, 4.th),
+          : EdgeInsets.fromLTRB(14.tw, 2.th, 14.tw, 4.th),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),

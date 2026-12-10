@@ -289,7 +289,7 @@ class _DraftInvoiceListScreenState extends State<DraftInvoiceListScreen> {
                   ),
                   if (_total > 0 || _items.isNotEmpty)
                     Padding(
-                      padding: EdgeInsets.fromLTRB(16.tw, 4.th, 16.tw, 8.th),
+                      padding: EdgeInsets.fromLTRB(16.tw, 2.th, 16.tw, 4.th),
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: Text(

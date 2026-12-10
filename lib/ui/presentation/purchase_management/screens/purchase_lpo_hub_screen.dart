@@ -367,6 +367,7 @@ class _PurchaseLpoHubScreenState extends State<PurchaseLpoHubScreen> {
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(
             parent: BouncingScrollPhysics()),
+        padding: EdgeInsets.zero,
         itemCount: _items.length + (_isLoadingMore ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == _items.length) {

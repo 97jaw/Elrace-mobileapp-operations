@@ -237,6 +237,7 @@ class _InvoiceReceivingListScreenState
     return ListView.builder(
       controller: _scrollController,
       physics: const BouncingScrollPhysics(),
+      // Top stays 0 so filter/list sit tight; bottom clears the Create FAB.
       padding: EdgeInsets.only(bottom: 72.th),
       itemCount: _items.length + (_isLoadingMore ? 1 : 0),
       itemBuilder: (context, index) {

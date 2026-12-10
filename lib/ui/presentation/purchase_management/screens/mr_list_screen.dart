@@ -232,6 +232,7 @@ class _MrListScreenState extends State<MrListScreen>
     return ListView.builder(
       controller: _scrollController,
       physics: const BouncingScrollPhysics(),
+      padding: EdgeInsets.zero,
       itemCount: _items.length + (_isLoadingMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == _items.length) {

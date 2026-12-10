@@ -86,7 +86,7 @@ class PurchaseHubListScaffold extends StatelessWidget {
                     ),
                   if (onSmartFilterTap != null)
                     Padding(
-                      padding: EdgeInsets.fromLTRB(14.tw, 10.th, 14.tw, 4.th),
+                      padding: EdgeInsets.fromLTRB(14.tw, 4.th, 14.tw, 4.th),
                       child: Row(
                         children: [
                           Expanded(
@@ -161,6 +161,7 @@ class PurchaseHubListScaffold extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),
+      padding: EdgeInsets.zero,
       itemCount: itemCount + (isLoadingMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == itemCount) {
@@ -263,7 +264,7 @@ class _SegmentControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(14.tw, 10.th, 14.tw, 4.th),
+      padding: EdgeInsets.fromLTRB(14.tw, 4.th, 14.tw, 4.th),
       child: Container(
         padding: EdgeInsets.all(4.tw),
         decoration: PurchaseTheme.glassPanel(radius: 14.tr),
