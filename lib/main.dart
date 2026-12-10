@@ -19,6 +19,7 @@ import 'package:el_race/core/security/vpn_security_monitor.dart';
 import 'package:el_race/core/services/incoming_share_service.dart';
 import 'package:el_race/core/services/resume_coordinator.dart';
 import 'package:el_race/core/services/timesheet_badge_watcher.dart';
+import 'package:el_race/core/services/update_resume_watcher.dart';
 import 'package:el_race/chat/chat.dart';
 import 'package:el_race/data/services/hive_service.dart';
 import 'package:el_race/data/services/prayer_audio_service.dart';
@@ -851,6 +852,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       // Tiered resume work (prayer foreground handover, badge refresh,
       // attendance sync) — single owner, never blocks the UI.
       ResumeCoordinator.instance.onResumed();
+      // Warm-resume version check (15 min cooldown; splash cold-start unchanged).
+      UpdateResumeWatcher.instance.onResumed();
       unawaited(NotificationConfigService.refresh());
 
       _backgroundedAt = null;

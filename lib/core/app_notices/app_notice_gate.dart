@@ -1,14 +1,11 @@
 import 'package:el_race/core/app_globals.dart';
 import 'package:el_race/core/app_notices/app_notice.dart';
 import 'package:el_race/core/app_notices/app_notice_service.dart';
-import 'package:el_race/core/services/android_play_update_service.dart';
-import 'package:el_race/core/services/update_service.dart';
+import 'package:el_race/core/services/update_resume_watcher.dart';
 import 'package:el_race/core/session/force_logout_guard.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/ui/widgets/app_notice_dialog.dart';
-import 'package:el_race/ui/widgets/update_dialog.dart';
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 /// When App Notices are shown. Each entry point returns only once the app may
 /// continue: maintenance keeps its popup open until it ends (or the logged-in
@@ -28,7 +25,14 @@ class AppNoticeGate {
   /// Ignores quick flaps (notification shade, permission and picker sheets).
   static const _resumeInterval = Duration(minutes: 1);
 
-  static void markAppReady() => _appReady = true;
+  static bool get isAppReady => _appReady;
+
+  static void markAppReady() {
+    _appReady = true;
+    // Splash already ran UpdateService — start the warm-resume cooldown so
+    // an immediate OS "resumed" flap does not open a second update dialog.
+    UpdateResumeWatcher.instance.noteCheckedNow();
+  }
 
   /// Splash, before routing to home or sign-in. A forced maintenance logout
   /// leaves the user signed out, so splash routes to sign-in.
@@ -85,8 +89,9 @@ class AppNoticeGate {
     await _showDue(context, public.signinNotices);
   }
 
-  /// App back in the foreground: app update first, then maintenance.
-  /// Login notices are not repeated here.
+  /// App back in the foreground: maintenance only.
+  /// Warm-resume app updates are owned by [UpdateResumeWatcher] (15 min
+  /// cooldown). Login notices are not repeated here.
   static Future<void> onResume() async {
     if (!_appReady || _resumeBusy) return;
     final last = _lastResumeCheck;
@@ -96,8 +101,6 @@ class AppNoticeGate {
     _lastResumeCheck = DateTime.now();
     _resumeBusy = true;
     try {
-      if (!await _checkUpdate()) return;
-
       final signedIn = SharedPref.isUserAuthenticated();
       final maintenance = signedIn
           ? (await _service.fetchForUser())?.maintenance
@@ -116,26 +119,6 @@ class AppNoticeGate {
     } finally {
       _resumeBusy = false;
     }
-  }
-
-  /// False while a forced update keeps the app blocked.
-  static Future<bool> _checkUpdate() async {
-    final info = await PackageInfo.fromPlatform();
-    final result = await UpdateService.instance.checkForUpdate(info.version);
-    if (!result.forceUpdate && !result.optionalUpdate) return true;
-
-    if (await AndroidPlayUpdateService.instance
-        .startImmediateUpdateIfAvailable()) {
-      return false;
-    }
-    final context = navKey.currentContext;
-    if (context == null || !context.mounted) return true;
-    final blocked = await UpdateDialog.showIfNeeded(
-      context,
-      result,
-      isRtl: Directionality.of(context) == TextDirection.rtl,
-    );
-    return !blocked;
   }
 
   /// Blocks until maintenance ends. Returns false when the user was signed in
