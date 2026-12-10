@@ -20,9 +20,16 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class PurchaseRfqHubScreen extends ConsumerStatefulWidget {
-  const PurchaseRfqHubScreen({super.key, this.testRole});
+  const PurchaseRfqHubScreen({
+    super.key,
+    this.testRole,
+    this.initialStatus,
+  });
 
   final PurchaseDevTestRole? testRole;
+
+  /// Existing `/purchase/rfqs` status for segment 0 (e.g. `DRAFT`, `WAITING_RFQS`).
+  final String? initialStatus;
 
   @override
   ConsumerState<PurchaseRfqHubScreen> createState() =>
@@ -53,10 +60,13 @@ class _PurchaseRfqHubScreenState extends ConsumerState<PurchaseRfqHubScreen> {
 
   List<String> get _segmentLabels {
     final access = ref.read(purchaseAccessProvider);
+    final first = (widget.initialStatus ?? '').toUpperCase() == 'DRAFT'
+        ? 'Draft POs'
+        : 'Waiting';
     if (access.canSeeInvoiceReceiving) {
-      return const ['Waiting', 'All RFQs', 'Invoice Receiving'];
+      return [first, 'All RFQs', 'Invoice Receiving'];
     }
-    return const ['Waiting', 'All RFQs'];
+    return [first, 'All RFQs'];
   }
 
   @override
@@ -93,7 +103,11 @@ class _PurchaseRfqHubScreenState extends ConsumerState<PurchaseRfqHubScreen> {
     }
   }
 
-  String get _rfqStatusFilter => _segment == 0 ? 'WAITING_RFQS' : '';
+  String get _rfqStatusFilter {
+    if (_segment != 0) return '';
+    final initial = (widget.initialStatus ?? '').trim();
+    return initial.isEmpty ? 'WAITING_RFQS' : initial;
+  }
 
   Future<void> _fetchItems() async {
     setState(() {

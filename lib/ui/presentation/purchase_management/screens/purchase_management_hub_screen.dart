@@ -155,24 +155,23 @@ class _HubBody extends ConsumerWidget {
                   Expanded(
                     child: PurchaseCompactHubCard(
                       title: 'RFQs',
-                      primaryValue: formatPurchaseCompact(cards.waitingRfqs),
+                      primaryValue: formatPurchaseCompact(cards.draftRfqs),
                       valueColor: PurchaseTheme.accentDeep,
                       icon: Icons.request_quote_outlined,
                       iconColor: const Color(0xFF0D9488),
                       iconBackground: const Color(0xFFCCFBF1),
-                      badge: cards.rfqQuotationsReceived > 0
-                          ? 'QUOTES'
-                          : 'WAITING',
-                      trendLabel: cards.rfqQuotationsReceived > 0
-                          ? '${formatPurchaseCompact(cards.rfqQuotationsReceived)} recv'
-                          : '${formatPurchaseCompact(cards.totalRfqs)} total',
-                      trendPositive: cards.rfqQuotationsReceived > 0,
-                      subtitle: 'Waiting validation',
+                      badge: 'DRAFT',
+                      trendLabel:
+                          '${formatPurchaseCompact(cards.totalRfqs)} total',
+                      trendPositive: true,
+                      subtitle: 'Draft POs',
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) =>
-                              PurchaseRfqHubScreen(testRole: testRole),
+                          builder: (_) => PurchaseRfqHubScreen(
+                            testRole: testRole,
+                            initialStatus: 'DRAFT',
+                          ),
                         ),
                       ),
                     ),
@@ -182,20 +181,24 @@ class _HubBody extends ConsumerWidget {
                   Expanded(
                     child: PurchaseCompactHubCard(
                       title: 'Material Req.',
-                      primaryValue: formatPurchaseCompact(cards.pendingMrs),
+                      primaryValue: formatPurchaseCompact(cards.mrTotal),
                       valueColor: const Color(0xFF7C3AED),
                       icon: Icons.assignment_outlined,
                       iconColor: const Color(0xFF7C3AED),
                       iconBackground: const Color(0xFFEDE9FE),
-                      badge: 'PENDING',
-                      trendLabel: cards.pendingMrs > 0 ? 'Action' : 'Clear',
+                      badge: 'TOTAL',
+                      trendLabel: cards.pendingMrs > 0
+                          ? '${formatPurchaseCompact(cards.pendingMrs)} pending'
+                          : 'Clear',
                       trendPositive: cards.pendingMrs == 0,
-                      subtitle: 'Awaiting approval',
+                      subtitle: 'Total',
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) =>
-                              PurchaseMrHubScreen(testRole: testRole),
+                          builder: (_) => PurchaseMrHubScreen(
+                            testRole: testRole,
+                            initialStatusFilter: '',
+                          ),
                         ),
                       ),
                     ),
@@ -205,12 +208,13 @@ class _HubBody extends ConsumerWidget {
             SizedBox(height: 10.th),
             PurchaseCompactLpoStrip(
               totalCount: cards.lpos,
-              openCount: cards.lposOpen,
-              closedCount: cards.lposClosed,
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => PurchaseLpoHubScreen(testRole: testRole),
+                  builder: (_) => PurchaseLpoHubScreen(
+                    testRole: testRole,
+                    initialStatusFilter: 'LPOS',
+                  ),
                 ),
               ),
             ),
@@ -218,11 +222,11 @@ class _HubBody extends ConsumerWidget {
             if (access.canSeeRfq) ...[
               PurchaseHeroCard(
                 title: 'RFQs',
-                subtitle: 'Waiting validation & quotations',
+                subtitle: 'Draft purchase orders',
                 metrics: [
                   PurchaseHeroMetric(
-                    label: 'Waiting',
-                    value: formatPurchaseCompact(cards.waitingRfqs),
+                    label: 'Draft POs',
+                    value: formatPurchaseCompact(cards.draftRfqs),
                   ),
                   PurchaseHeroMetric(
                     label: 'Total',
@@ -232,7 +236,10 @@ class _HubBody extends ConsumerWidget {
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => PurchaseRfqHubScreen(testRole: testRole),
+                    builder: (_) => PurchaseRfqHubScreen(
+                      testRole: testRole,
+                      initialStatus: 'DRAFT',
+                    ),
                   ),
                 ),
               ),
@@ -243,26 +250,17 @@ class _HubBody extends ConsumerWidget {
               subtitle: 'Confirmed purchase orders',
               metrics: [
                 PurchaseHeroMetric(
-                  label: 'Open',
-                  value: formatPurchaseCompact(cards.lposOpen),
-                ),
-                PurchaseHeroMetric(
-                  label: 'Closed',
-                  value: formatPurchaseCompact(cards.lposClosed),
-                ),
-                PurchaseHeroMetric(
                   label: 'Total',
-                  value: formatPurchaseCompact(
-                    cards.lposOpen + cards.lposClosed > 0
-                        ? cards.lposOpen + cards.lposClosed
-                        : cards.lpos,
-                  ),
+                  value: formatPurchaseCompact(cards.lpos),
                 ),
               ],
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => PurchaseLpoHubScreen(testRole: testRole),
+                  builder: (_) => PurchaseLpoHubScreen(
+                    testRole: testRole,
+                    initialStatusFilter: 'LPOS',
+                  ),
                 ),
               ),
             ),
@@ -270,20 +268,23 @@ class _HubBody extends ConsumerWidget {
               SizedBox(height: 12.th),
               PurchaseHeroCard(
                 title: 'Material Requests',
-                subtitle: 'Pending approval',
+                subtitle: 'All material requests',
                 gradient: PurchaseTheme.mrHeroGradient,
                 borderColor: PurchaseTheme.mrBorderColor,
                 icon: Icons.assignment_outlined,
                 metrics: [
                   PurchaseHeroMetric(
-                    label: 'Pending',
-                    value: formatPurchaseCompact(cards.pendingMrs),
+                    label: 'Total',
+                    value: formatPurchaseCompact(cards.mrTotal),
                   ),
                 ],
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => PurchaseMrHubScreen(testRole: testRole),
+                    builder: (_) => PurchaseMrHubScreen(
+                      testRole: testRole,
+                      initialStatusFilter: '',
+                    ),
                   ),
                 ),
               ),

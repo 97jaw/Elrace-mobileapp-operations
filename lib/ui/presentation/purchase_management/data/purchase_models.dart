@@ -88,6 +88,8 @@ class PurchaseHubCards {
     required this.lposClosed,
     required this.rfqPendingResponse,
     required this.rfqQuotationsReceived,
+    required this.draftRfqs,
+    required this.mrTotal,
   });
 
   final int waitingRfqs;
@@ -98,6 +100,8 @@ class PurchaseHubCards {
   final int lposClosed;
   final int rfqPendingResponse;
   final int rfqQuotationsReceived;
+  final int draftRfqs;
+  final int mrTotal;
 
   static const empty = PurchaseHubCards(
     waitingRfqs: 0,
@@ -108,6 +112,8 @@ class PurchaseHubCards {
     lposClosed: 0,
     rfqPendingResponse: 0,
     rfqQuotationsReceived: 0,
+    draftRfqs: 0,
+    mrTotal: 0,
   );
 
   factory PurchaseHubCards.fromJson(Map<String, dynamic>? json) {
@@ -121,6 +127,8 @@ class PurchaseHubCards {
       lposClosed: _parseInt(json['lpos_closed']),
       rfqPendingResponse: _parseInt(json['rfq_pending_response']),
       rfqQuotationsReceived: _parseInt(json['rfq_quotations_received']),
+      draftRfqs: _parseInt(json['draft_rfqs']),
+      mrTotal: _parseInt(json['mr_total']),
     );
   }
 }

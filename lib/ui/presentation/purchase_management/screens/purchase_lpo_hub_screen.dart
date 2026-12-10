@@ -17,9 +17,16 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class PurchaseLpoHubScreen extends StatefulWidget {
-  const PurchaseLpoHubScreen({super.key, this.testRole});
+  const PurchaseLpoHubScreen({
+    super.key,
+    this.testRole,
+    this.initialStatusFilter = 'LPOS',
+  });
 
   final PurchaseDevTestRole? testRole;
+
+  /// Existing `/purchase/rfqs` status (`LPOS`, `LPO_OPEN`, `LPO_CLOSED`).
+  final String initialStatusFilter;
 
   @override
   State<PurchaseLpoHubScreen> createState() => _PurchaseLpoHubScreenState();
@@ -42,12 +49,15 @@ class _PurchaseLpoHubScreenState extends State<PurchaseLpoHubScreen> {
   int _currentPage = 1;
   bool _hasMore = false;
   String _keyword = '';
-  String _statusFilter = 'LPOS';
+  late String _statusFilter;
   PurchaseListFilters _smartFilters = const PurchaseListFilters();
 
   @override
   void initState() {
     super.initState();
+    _statusFilter = widget.initialStatusFilter.isEmpty
+        ? 'LPOS'
+        : widget.initialStatusFilter;
     _scrollController.addListener(_onScroll);
     _searchController.addListener(_onSearchChanged);
     _fetchItems();

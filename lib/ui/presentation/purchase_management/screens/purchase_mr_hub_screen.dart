@@ -15,9 +15,16 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class PurchaseMrHubScreen extends StatefulWidget {
-  const PurchaseMrHubScreen({super.key, this.testRole});
+  const PurchaseMrHubScreen({
+    super.key,
+    this.testRole,
+    this.initialStatusFilter = 'PENDING_MRS',
+  });
 
   final PurchaseDevTestRole? testRole;
+
+  /// Existing `/purchase/requisitions` status (`''` = all, `PENDING_MRS`, …).
+  final String initialStatusFilter;
 
   @override
   State<PurchaseMrHubScreen> createState() => _PurchaseMrHubScreenState();
@@ -39,11 +46,12 @@ class _PurchaseMrHubScreenState extends State<PurchaseMrHubScreen> {
   int _currentPage = 1;
   bool _hasMore = false;
   String _keyword = '';
-  String _statusFilter = 'PENDING_MRS';
+  late String _statusFilter;
 
   @override
   void initState() {
     super.initState();
+    _statusFilter = widget.initialStatusFilter;
     _scrollController.addListener(_onScroll);
     _searchController.addListener(_onSearchChanged);
     _fetchItems();
