@@ -3,6 +3,7 @@ class UrlUtil {
   static const String login = 'login/new';
   static const String contactApi = 'employee/listx';
   static const String employeeProfileApi = 'employee/profile';
+  static const String employeeProfileDirectoryApi = 'employee/profile/directory';
   static const String employeeProfileContractApi = 'employee/profile/contract';
   static const String employeeProfileDocumentsApi = 'employee/profile/documents';
   static const String employeeProfileFleetApi = 'employee/profile/fleet';

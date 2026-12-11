@@ -7,8 +7,6 @@ import 'package:el_race/core/theme/hr_module_layout.dart';
 import 'package:el_race/core/theme/hr_module_typography.dart';
 import 'package:el_race/core/widgets/hr_management/hr_module_glass_header.dart';
 import 'package:el_race/ui/presentation/circular_announcement/data/circular_announcement_api_service.dart';
-import 'package:el_race/core/utils/shared_pref.dart';
-import 'package:el_race/ui/presentation/hr_management/employees_profile_screen.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/utils/projects_dashboard_access.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -27,23 +25,10 @@ final hrCircularYearCountProvider =
   return (await api.fetchCircularAnnouncements()).currentYearTotal;
 });
 
-void _openEmployeesProfile(BuildContext context, bool directory) {
-  if (directory) {
-    Navigator.of(context).pushNamed(HrRouteNames.employeesProfile);
-    return;
-  }
-  final id = SharedPref.getLoginData().result?.data?.employee_id;
-  if (id == null || id <= 0) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Your employee profile is not available.')),
-    );
-    return;
-  }
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => EmployeesProfileScreen(initialEmployeeId: id),
-    ),
-  );
+void _openEmployeesProfile(BuildContext context) {
+  // Screen loads /employee/profile/directory and chooses search vs own-profile
+  // from the scoped count (backend is source of truth).
+  Navigator.of(context).pushNamed(HrRouteNames.employeesProfile);
 }
 
 /// First screen inside HR Management — pick a service (hub pattern).
@@ -54,8 +39,6 @@ class HrManagementHubScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(hrEffectiveViewProvider);
     final circularYearCount = ref.watch(hrCircularYearCountProvider).value ?? 0;
-    final canSeeEmployeesProfile =
-        ProjectsDashboardAccess.canAccessEmployeesProfile();
     final canSeeCompanyDocs =
         ProjectsDashboardAccess.canAccessCompanyDocuments();
 
@@ -138,9 +121,8 @@ class HrManagementHubScreen extends ConsumerWidget {
                 child: _HubServiceTile(
                   icon: Icons.badge_outlined,
                   title: 'Employees Profile',
-                  subtitle: canSeeEmployeesProfile
-                      ? 'Search staff by name or file id — instant results'
-                      : 'Your employee profile',
+                  subtitle:
+                      'Profiles in your scope — search when more than one',
                   bgGradient: const [
                     Color(0xFF6E2A38),
                     Color(0xFF8B2635),
@@ -151,7 +133,7 @@ class HrManagementHubScreen extends ConsumerWidget {
                     Color(0xFFFFFFFF),
                     Color(0xFFF5C2CC),
                   ],
-                  onTap: () => _openEmployeesProfile(context, canSeeEmployeesProfile),
+                  onTap: () => _openEmployeesProfile(context),
                 ),
               ),
               SizedBox(height: 8.th),

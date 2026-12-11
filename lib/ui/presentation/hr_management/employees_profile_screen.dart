@@ -2,14 +2,11 @@ import 'package:el_race/core/utils/responsive_breakpoints.dart';
 import 'package:el_race/core/widgets/hr_management/hr_module_glass_header.dart';
 import 'package:el_race/ui/navigation/home_navigation.dart';
 import 'package:el_race/ui/presentation/call_screen/data/model.dart';
-import 'package:el_race/ui/presentation/call_screen/data/repository.dart';
 import 'package:el_race/ui/presentation/call_screen/widgets/employee_contact_tile.dart';
 import 'package:el_race/ui/presentation/hr_management/data/employee_profile_models.dart';
 import 'package:el_race/ui/presentation/hr_management/data/employees_profile_repository.dart';
 import 'package:el_race/ui/presentation/hr_management/widgets/employee_profile_more_info.dart';
-import 'package:el_race/ui/presentation/my_projects/presentation/utils/projects_dashboard_access.dart';
 import 'package:el_race/ui/widgets/marquee_text.dart';
-import 'package:el_race/utils/di.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -34,7 +31,7 @@ class _SearchIndex {
         department = (employee.department ?? '').trim(),
         designation = _jobLabel(employee.jobId),
         photoUrl = (employee.profilePhotoUrl ?? '').trim(),
-        odooEmployeeId = employee.employeeId,
+        odooEmployeeId = employee.employeeId ?? employee.id,
         _haystack = _buildHaystack(employee);
 
   final Employee employee;
@@ -94,7 +91,6 @@ class EmployeesProfileScreen extends StatefulWidget {
 }
 
 class _EmployeesProfileScreenState extends State<EmployeesProfileScreen> {
-  final _repo = sl.get<ContactRepo>();
   final _profileRepo = EmployeesProfileRepository();
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
@@ -109,7 +105,7 @@ class _EmployeesProfileScreenState extends State<EmployeesProfileScreen> {
   String? _profileError;
   String _query = '';
 
-  /// Logged-in employee opened their own profile. No directory search.
+  /// Directory returned only the signed-in employee — no search UI.
   bool _ownProfileOnly = false;
 
   static const int _maxSuggestions = 40;
@@ -118,28 +114,14 @@ class _EmployeesProfileScreenState extends State<EmployeesProfileScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(_onQueryChanged);
-    final directory = ProjectsDashboardAccess.canAccessEmployeesProfile();
+    // Deep-link / notification: open a profile while directory loads.
     final initialId = widget.initialEmployeeId;
-    if (!directory) {
-      if (initialId == null || initialId <= 0) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          HomeNavigation.handleSystemBack(context);
-        });
-        return;
-      }
-      _ownProfileOnly = true;
-      _selected = _SearchIndex(Employee(employeeId: initialId));
-      _profileLoading = true;
-      _loading = false;
-      _loadSelectedProfile(_selected!);
-      return;
-    }
     if (initialId != null && initialId > 0) {
-      _selected = _SearchIndex(Employee(employeeId: initialId));
+      _selected = _SearchIndex(Employee(employeeId: initialId, id: initialId));
       _profileLoading = true;
       _loadSelectedProfile(_selected!);
     }
+    // Backend scoping is source of truth (count > 1 → search, else own view).
     _loadEmployees();
   }
 
@@ -157,19 +139,47 @@ class _EmployeesProfileScreenState extends State<EmployeesProfileScreen> {
       _error = null;
     });
     try {
-      final response = await _repo.getEmployeeList();
+      final directory = await _profileRepo.fetchDirectory();
       if (!mounted) return;
-      if (response.statusCode != 200) {
+
+      final indexed =
+          directory.employees.map(_SearchIndex.new).toList(growable: false);
+      final ownOnly = directory.count <= 1;
+
+      if (ownOnly) {
+        final only = indexed.isNotEmpty
+            ? indexed.first
+            : (widget.initialEmployeeId != null && widget.initialEmployeeId! > 0
+                ? _SearchIndex(
+                    Employee(
+                      id: widget.initialEmployeeId,
+                      employeeId: widget.initialEmployeeId,
+                    ),
+                  )
+                : null);
+
         setState(() {
+          _ownProfileOnly = true;
+          _all = indexed;
           _loading = false;
-          _error = 'Unable to load employee profiles';
+          _error = only == null ? 'Your employee profile is not available.' : null;
+          if (only != null && _selected == null) {
+            _selected = only;
+            _profile = null;
+            _profileError = null;
+            _profileLoading = true;
+          }
         });
+
+        final selected = _selected;
+        if (selected != null && _profile == null && _profileError == null) {
+          await _loadSelectedProfile(selected);
+        }
         return;
       }
-      final model = employeeModelFromJson(response.body);
-      final employees = model.result?.employees ?? const <Employee>[];
-      final indexed = employees.map(_SearchIndex.new).toList(growable: false);
+
       setState(() {
+        _ownProfileOnly = false;
         _all = indexed;
         _loading = false;
         _filter(_query);
@@ -267,27 +277,7 @@ class _EmployeesProfileScreenState extends State<EmployeesProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ProjectsDashboardAccess.canAccessEmployeesProfile() && !_ownProfileOnly) {
-      return HrModuleGlassShell(
-        title: 'Employees Profile',
-        accentTint: HrModuleHeaderTints.employeesProfile,
-        body: Center(
-          child: Padding(
-            padding: EdgeInsets.all(24.tw),
-            child: Text(
-              'This service is available to management users only.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 14.tsp,
-                color: _ProfilePalette.muted,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
+    // Mode comes from directory count (backend scope), not the feature gate.
     return HrModuleGlassShell(
       title: 'Employees Profile',
       accentTint: HrModuleHeaderTints.employeesProfile,
