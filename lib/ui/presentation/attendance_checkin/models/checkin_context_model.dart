@@ -179,6 +179,7 @@ class CheckinContextModel {
     this.requireLinkedLocation = false,
     this.remote = false,
     this.faceRequired = false,
+    this.hasFaceFallback = false,
     this.profilePhotoUrl,
   });
 
@@ -200,6 +201,10 @@ class CheckinContextModel {
 
   /// Server `face_required` — run 1:1 face verify before check-in/out API.
   final bool faceRequired;
+
+  /// Server `has_face_fallback` — employee already enrolled a fallback photo.
+  /// Missing/old server → false (enroll still offered on check-in).
+  final bool hasFaceFallback;
 
   /// Profile photo URL for the success card + self template warm.
   final String? profilePhotoUrl;
@@ -236,6 +241,7 @@ class CheckinContextModel {
       requireLinkedLocation: json['require_linked_location'] == true,
       remote: json['remote'] == true,
       faceRequired: json['face_required'] == true,
+      hasFaceFallback: json['has_face_fallback'] == true,
       profilePhotoUrl: (photo == null || photo.isEmpty) ? null : photo,
     );
   }

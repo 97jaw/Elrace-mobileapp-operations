@@ -29,9 +29,13 @@ class SelfFaceVerifyScreen extends StatefulWidget {
   const SelfFaceVerifyScreen({
     super.key,
     required this.isCheckIn,
+    this.canEnroll = false,
   });
 
   final bool isCheckIn;
+
+  /// Check-in only and no fallback enrolled yet (`!has_face_fallback`).
+  final bool canEnroll;
 
   @override
   State<SelfFaceVerifyScreen> createState() => _SelfFaceVerifyScreenState();
@@ -52,6 +56,11 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
   int _failCount = 0;
   bool _streamListening = false;
   int _tempSeq = 0;
+
+  /// After a successful enroll this session, never offer enroll again.
+  bool _enrolledThisSession = false;
+
+  bool get _mayEnroll => widget.canEnroll && !_enrolledThisSession;
 
   final List<BurstFrameSample> _burstBuf = [];
   DateTime? _lastBurstAt;
@@ -85,7 +94,35 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
     }
-    if (tpl.status != SelfFaceTemplateStatus.ready || tpl.employeeId == null) {
+
+    final templateReady =
+        tpl.status == SelfFaceTemplateStatus.ready && tpl.employeeId != null;
+
+    // Primary enroll: profile photo unusable on check-in with no fallback yet.
+    if (!templateReady && _mayEnroll) {
+      final camOk = await _openCamera(guidance: 'Capture a clearer face photo');
+      if (!camOk) return;
+      // Let the preview paint before takePicture / bottom sheet.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (!mounted) return;
+      final enrolled = await _runEnrollPipeline(promptFirst: true);
+      if (!enrolled) {
+        _popResult(
+          SelfFaceVerifyResult(
+            verified: false,
+            score: 0,
+            livenessOk: false,
+            message: tpl.reason ?? SelfFaceTemplateService.noPhotoMessage,
+          ),
+        );
+        return;
+      }
+      if (mounted) setState(() => _guidance = 'Hold still…');
+      await _restartStream();
+      return;
+    }
+
+    if (!templateReady) {
       _popResult(
         SelfFaceVerifyResult(
           verified: false,
@@ -98,6 +135,12 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
     }
 
     await _face.syncFaceDb();
+    final camOk = await _openCamera(guidance: 'Hold still…');
+    if (!camOk) return;
+    await _restartStream();
+  }
+
+  Future<bool> _openCamera({required String guidance}) async {
     final cams = await _capture.availableCameraDescriptions();
     final front =
         cams.where((c) => c.lensDirection == CameraLensDirection.front);
@@ -112,7 +155,7 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
           message: 'No camera available.',
         ),
       );
-      return;
+      return false;
     }
 
     final controller = CameraController(
@@ -124,14 +167,36 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
     await controller.initialize();
     if (!mounted) {
       await controller.dispose();
-      return;
+      return false;
     }
     setState(() {
       _camera = controller;
-      _guidance = 'Hold still…';
+      _guidance = guidance;
     });
-    await controller.startImageStream(_onStreamFrame);
-    _streamListening = true;
+    return true;
+  }
+
+  /// Capture → upload → rewarm. Returns true when template is ready again.
+  Future<bool> _runEnrollPipeline({required bool promptFirst}) async {
+    if (promptFirst) {
+      final enroll = await _promptEnrollFallback();
+      if (enroll != true) return false;
+    }
+    final bytes = await _captureEnrollFrame();
+    if (bytes == null) return false;
+    if (mounted) setState(() => _guidance = 'Saving photo…');
+    final res = await FaceFallbackRepository().enroll(base64Encode(bytes));
+    if (!res.ok) {
+      if (mounted) setState(() => _guidance = res.error ?? 'Enroll failed');
+      return false;
+    }
+    await SelfFaceTemplateService.instance.rewarmAfterEnroll();
+    await _face.syncFaceDb();
+    _enrolledThisSession = true;
+    _failCount = 0;
+    _autoFired = false;
+    final tpl = SelfFaceTemplateService.instance;
+    return tpl.status == SelfFaceTemplateStatus.ready && tpl.employeeId != null;
   }
 
   void _popResult(SelfFaceVerifyResult result) {
@@ -241,27 +306,16 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
     _failCount += 1;
     _liveness.resetSession();
     if (_failCount >= 3) {
-      final enroll = await _promptEnrollFallback();
-      if (enroll != true) {
+      // Secondary net: check-out, or fallback already set → contact HR.
+      if (!_mayEnroll) {
         _popResult(SelfFaceVerifyResult.failedMatch);
         return;
       }
-      final bytes = await _captureEnrollFrame();
-      if (bytes == null) {
+      final enrolled = await _runEnrollPipeline(promptFirst: true);
+      if (!enrolled) {
         _popResult(SelfFaceVerifyResult.failedMatch);
         return;
       }
-      if (mounted) setState(() => _guidance = 'Saving photo…');
-      final res = await FaceFallbackRepository().enroll(base64Encode(bytes));
-      if (!res.ok) {
-        if (mounted) setState(() => _guidance = res.error ?? 'Enroll failed');
-        _popResult(SelfFaceVerifyResult.failedMatch);
-        return;
-      }
-      await SelfFaceTemplateService.instance.rewarmAfterEnroll();
-      await _face.syncFaceDb();
-      _failCount = 0;
-      _autoFired = false;
       if (mounted) setState(() => _guidance = 'Photo saved — verifying…');
       await _restartStream();
       return;

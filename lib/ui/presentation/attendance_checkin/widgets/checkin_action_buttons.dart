@@ -159,9 +159,15 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
       return null;
     }
     if (!mounted) return null;
+    // Enroll only on check-in, and only while no fallback photo exists yet.
+    final canEnroll =
+        isCheckIn && !widget.contextModel.hasFaceFallback;
     final result = await Navigator.of(context).push<SelfFaceVerifyResult>(
       MaterialPageRoute(
-        builder: (_) => SelfFaceVerifyScreen(isCheckIn: isCheckIn),
+        builder: (_) => SelfFaceVerifyScreen(
+          isCheckIn: isCheckIn,
+          canEnroll: canEnroll,
+        ),
       ),
     );
     return result;

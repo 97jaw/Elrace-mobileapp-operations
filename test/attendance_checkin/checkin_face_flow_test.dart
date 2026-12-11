@@ -75,6 +75,18 @@ void main() {
       });
       expect(model.faceRequired, isTrue);
       expect(model.profilePhotoUrl, contains('public/user/image'));
+      expect(model.hasFaceFallback, isFalse);
+    });
+
+    test('parses has_face_fallback', () {
+      final model = CheckinContextModel.fromJson({
+        'mobile_checkin_allowed': true,
+        'face_required': true,
+        'has_face_fallback': true,
+        'biotime_offices': const [],
+        'biotime_terminals': const [],
+      });
+      expect(model.hasFaceFallback, isTrue);
     });
   });
 }
