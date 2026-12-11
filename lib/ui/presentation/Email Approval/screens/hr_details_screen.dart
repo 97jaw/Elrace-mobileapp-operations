@@ -2976,8 +2976,12 @@ class _HrDetailsScreenState extends State<HrDetailsScreen> {
                                                               : workDuration),
                                                     ],
                                                   ),
-                                                  if (isTerminationRequest ||
-                                                      isResignationRequest) ...[
+                                                  if ((isTerminationRequest ||
+                                                          isResignationRequest) &&
+                                                      employeeType
+                                                              .trim()
+                                                              .toLowerCase() !=
+                                                          'labor') ...[
                                                     SizedBox(height: 6.tw),
                                                     _assignedAssetsSection(
                                                       (_employeeInfo[
