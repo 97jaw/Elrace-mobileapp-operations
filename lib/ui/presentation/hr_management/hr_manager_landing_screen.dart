@@ -442,7 +442,7 @@ class _HrManagerLandingScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(height: 6.th),
+                  SizedBox(height: HrModuleLayout.headerToContentGap.th),
                   Expanded(
                     child: Column(
                       children: [

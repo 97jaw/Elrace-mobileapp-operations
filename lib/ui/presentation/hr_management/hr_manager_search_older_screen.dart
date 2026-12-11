@@ -4,6 +4,7 @@ import 'package:el_race/core/hr_management/providers/hr_management_providers.dar
 import 'package:el_race/core/theme/hr_module_colors.dart';
 import 'package:el_race/core/theme/hr_module_layout.dart';
 import 'package:el_race/core/theme/hr_module_typography.dart';
+import 'package:el_race/core/widgets/hr_management/hr_module_glass_header.dart';
 import 'package:el_race/core/widgets/hr_management/hr_request_card.dart';
 import 'package:el_race/core/hr_management/hr_request_navigation.dart';
 import 'package:el_race/core/widgets/hr_management/hr_requests_gradient_scaffold.dart';
@@ -165,23 +166,14 @@ class _HrManagerSearchOlderScreenState extends ConsumerState<HrManagerSearchOlde
   @override
   Widget build(BuildContext context) {
     return HrRequestsGradientScaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: HrModuleColors.text,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          'Search team requests',
-          style: HrModuleTypography.sectionHeading().copyWith(fontSize: 18.tsp),
-        ),
-      ),
+      appBar: HrModuleChrome.appBar(title: 'Search team requests'),
       body: SafeArea(
         child: Column(
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(
                 HrModuleLayout.screenPaddingH.tw,
-                8.th,
+                HrModuleLayout.headerToContentGap.th,
                 HrModuleLayout.screenPaddingH.tw,
                 8.th,
               ),

@@ -8,6 +8,7 @@ import 'package:el_race/core/utils/pdf_watermark.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/core/widgets/hr_management/hr_detail_row.dart';
 import 'package:el_race/core/widgets/hr_management/hr_employee_info_card.dart';
+import 'package:el_race/core/widgets/hr_management/hr_module_glass_header.dart';
 import 'package:el_race/core/widgets/hr_management/hr_status_badge.dart';
 import 'package:el_race/core/widgets/hr_management/hr_status_timeline.dart';
 import 'package:flutter/material.dart';
@@ -66,16 +67,12 @@ class HrRequestDetailScreen extends ConsumerWidget {
     final q = HrDetailQuery(id: requestId, managerContext: managerContext);
     final async = ref.watch(hrRequestDetailProvider(q));
 
-    return Scaffold(
-      backgroundColor: HrModuleColors.surface,
-      appBar: AppBar(
-        backgroundColor: HrModuleColors.surface,
-        foregroundColor: HrModuleColors.text,
-        elevation: 0,
-        title: Text(
-          'Request detail',
-          style: HrModuleTypography.sectionHeading().copyWith(fontSize: 18.tsp),
-        ),
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: HrModuleColors.pageGradient),
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: HrModuleChrome.appBar(
+        title: 'Request detail',
         actions: [
           async.maybeWhen(
             data: (d) => IconButton(
@@ -355,6 +352,7 @@ class HrRequestDetailScreen extends ConsumerWidget {
             ],
           );
         },
+      ),
       ),
     );
   }

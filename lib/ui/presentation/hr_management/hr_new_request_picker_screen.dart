@@ -262,7 +262,12 @@ class _HrNewRequestPickerScreenState
               top: false,
               minimum: EdgeInsets.zero,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(pad, 8.th, pad, 8.th),
+                padding: EdgeInsets.fromLTRB(
+                  pad,
+                  HrModuleLayout.headerToContentGap.th,
+                  pad,
+                  8.th,
+                ),
                 child: Column(
                   children: [
                     Expanded(

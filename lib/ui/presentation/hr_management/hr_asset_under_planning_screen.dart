@@ -2,6 +2,7 @@ import 'package:el_race/core/utils/responsive_breakpoints.dart';
 import 'package:el_race/core/theme/hr_module_colors.dart';
 import 'package:el_race/core/theme/hr_module_layout.dart';
 import 'package:el_race/core/theme/hr_module_typography.dart';
+import 'package:el_race/core/widgets/hr_management/hr_module_glass_header.dart';
 import 'package:el_race/core/widgets/hr_management/hr_requests_gradient_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -18,16 +19,7 @@ class HrAssetUnderPlanningScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return HrRequestsGradientScaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: HrModuleColors.text,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          title,
-          style: HrModuleTypography.sectionHeading().copyWith(fontSize: 18.tsp),
-        ),
-      ),
+      appBar: HrModuleChrome.appBar(title: title),
       body: Center(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: HrModuleLayout.screenPaddingH.tw),

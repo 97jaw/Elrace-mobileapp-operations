@@ -9,13 +9,13 @@ abstract final class HrModuleTypography {
   static TextStyle pageTitle() => GoogleFonts.poppins(
         fontSize: 22,
         fontWeight: FontWeight.w600,
-        color: HrModuleColors.text,
+        color: HrModuleColors.heading,
       );
 
   static TextStyle sectionHeading() => GoogleFonts.poppins(
         fontSize: 16,
         fontWeight: FontWeight.w600,
-        color: HrModuleColors.text,
+        color: HrModuleColors.heading,
       );
 
   static TextStyle cardTitle() => GoogleFonts.poppins(

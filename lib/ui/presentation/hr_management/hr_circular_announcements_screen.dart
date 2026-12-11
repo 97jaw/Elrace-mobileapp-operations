@@ -218,7 +218,7 @@ class _HrCircularAnnouncementsScreenState
     final announcementCount = _announcementCount;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(16.tw, 14.th, 16.tw, 8.th),
+      padding: EdgeInsets.fromLTRB(16.tw, 4.th, 16.tw, 8.th),
       child: Container(
         height: 42.th,
         padding: EdgeInsets.all(4.tw),

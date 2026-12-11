@@ -1,4 +1,5 @@
 import 'package:el_race/core/hr_management/network/hr_api_client.dart';
+import 'package:el_race/core/theme/hr_module_colors.dart';
 import 'package:el_race/core/widgets/hr_management/hr_module_glass_header.dart';
 import 'package:el_race/ui/navigation/home_navigation.dart';
 import 'package:el_race/ui/presentation/hr_management/widgets/hr_searchable_picker.dart';
@@ -12,7 +13,7 @@ import 'package:intl/intl.dart';
 abstract final class HrRequestFormUi {
   static const Color primary = Color(0xFF151544);
   static const Color accentGrey = Color(0xFF5E5E5E);
-  static const Color pageBg = Color(0xFFF5F5F5);
+  static const Color pageBg = HrModuleColors.pageGradientBottom;
 
   static TextStyle titleStyle() => GoogleFonts.poppins(
         fontSize: 18.sp,
@@ -333,70 +334,74 @@ class HrLegacyRequestFormShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: HrRequestFormUi.pageBg,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HrModuleGlassHeader(
-            title: title,
-            accentTint: HrModuleHeaderTints.requests,
-            onBack: () => HomeNavigation.handleSystemBack(context),
-          ),
-          Expanded(
-            child: SafeArea(
-              top: false,
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Container(
-                      margin: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 0),
-                      padding: EdgeInsets.all(20.w),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24.r),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withAlpha(13),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Form(
-                        key: formKey,
-                        child: SingleChildScrollView(
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: EdgeInsets.only(
-                            bottom: MediaQuery.of(context).viewInsets.bottom,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              ...children,
-                              SizedBox(height: 24.h),
-                              if (onSaveDraft != null) ...[
-                                HrRequestFormUi.secondaryButton(
-                                    onPressed: onSaveDraft!),
-                                SizedBox(height: 10.h),
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: HrModuleColors.pageGradient),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HrModuleGlassHeader(
+              title: title,
+              accentTint: HrModuleHeaderTints.requests,
+              onBack: () => HomeNavigation.handleSystemBack(context),
+            ),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        margin: EdgeInsets.fromLTRB(20.w, 4.h, 20.w, 0),
+                        padding: EdgeInsets.all(20.w),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(24.r),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withAlpha(13),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Form(
+                          key: formKey,
+                          child: SingleChildScrollView(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: EdgeInsets.only(
+                              bottom: MediaQuery.of(context).viewInsets.bottom,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ...children,
+                                SizedBox(height: 24.h),
+                                if (onSaveDraft != null) ...[
+                                  HrRequestFormUi.secondaryButton(
+                                    onPressed: onSaveDraft!,
+                                  ),
+                                  SizedBox(height: 10.h),
+                                ],
+                                HrRequestFormUi.submitButton(
+                                  onPressed: onSubmit,
+                                  loading: submitting,
+                                ),
                               ],
-                              HrRequestFormUi.submitButton(
-                                onPressed: onSubmit,
-                                loading: submitting,
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  SizedBox(height: 20.h),
-                ],
+                    SizedBox(height: 20.h),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

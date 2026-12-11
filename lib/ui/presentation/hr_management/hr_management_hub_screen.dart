@@ -79,7 +79,7 @@ class HrManagementHubScreen extends ConsumerWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             HrModuleLayout.screenPaddingH.tw,
-            4.th,
+            HrModuleLayout.headerToContentGap.th,
             HrModuleLayout.screenPaddingH.tw,
             8.th,
           ),

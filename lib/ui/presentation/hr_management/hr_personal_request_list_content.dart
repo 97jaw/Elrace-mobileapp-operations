@@ -128,7 +128,7 @@ class _HrPersonalRequestListContentState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: 8.th),
+                SizedBox(height: HrModuleLayout.headerToContentGap.th),
                 IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -215,7 +215,7 @@ class _HrPersonalRequestListContentState
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               HrModuleLayout.screenPaddingH.tw,
-              8.th,
+              HrModuleLayout.headerToContentGap.th,
               HrModuleLayout.screenPaddingH.tw,
               widget.bottomInset.th + 4,
             ),

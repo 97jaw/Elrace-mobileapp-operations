@@ -1,12 +1,12 @@
+import 'package:el_race/core/theme/hr_module_colors.dart';
 import 'package:el_race/core/utils/responsive_breakpoints.dart';
 import 'package:el_race/ui/chat/widgets/chat_sub_app_glass_bar.dart';
-import 'package:el_race/ui/chat/widgets/chat_unified_header_backdrop.dart';
 import 'package:el_race/ui/navigation/home_navigation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Accent tints for HR glass headers — aligned with hub service card colors.
+/// Accent tags kept for call-site compatibility (header is now light frosted;
+/// these no longer drive a dark wash).
 abstract final class HrModuleHeaderTints {
   static const Color hub = Color(0xFF3F5680);
   static const Color requests = Color(0xFF3F5680);
@@ -18,7 +18,11 @@ abstract final class HrModuleHeaderTints {
   static const Color companyDocuments = Color(0xFF3D5A80);
 }
 
-/// Glass logo bar + optional title row for HR Management hub and service screens.
+/// Glass logo bar + title row for HR Management hub and service screens.
+///
+/// Light frosted chrome on the shared page gradient:
+/// - heading → bottle green ([HrModuleColors.heading])
+/// - back → maroon ([HrModuleColors.backButton])
 class HrModuleGlassHeader extends StatelessWidget {
   const HrModuleGlassHeader({
     super.key,
@@ -40,10 +44,13 @@ class HrModuleGlassHeader extends StatelessWidget {
   final Widget? bottom;
   final double? tabsHeight;
   final bool includeBackdrop;
+
+  /// Retained for API compatibility; ignored (no dark tint wash).
   final Color? accentTint;
   final Widget? titleTrailing;
 
-  static double titleRowHeight = 44;
+  /// Compact title row — keeps header→content gap tight.
+  static double titleRowHeight = 40;
 
   static double extent(
     BuildContext context, {
@@ -58,8 +65,7 @@ class HrModuleGlassHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tabStripH =
-        tabsHeight ?? (bottom != null ? 48.0 : 0.0);
+    final tabStripH = tabsHeight ?? (bottom != null ? 44.0 : 0.0);
     final bottomHeight = bottom != null ? tabStripH : 0.0;
     final hasTitle = title != null && title!.trim().isNotEmpty;
 
@@ -69,13 +75,16 @@ class HrModuleGlassHeader extends StatelessWidget {
       children: [
         SizedBox(
           height: SubAppGlassAppBar.extent(context),
-          child: const SubAppGlassAppBar(),
+          child: const SubAppGlassAppBar(
+            lightSurfaceTransparentPill: true,
+            logoOpacity: 1,
+          ),
         ),
         if (hasTitle)
           SizedBox(
             height: titleRowHeight.th,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(8.tw, 0, 8.tw, 2.th),
+              padding: EdgeInsets.fromLTRB(8.tw, 0, 8.tw, 0),
               child: Row(
                 children: [
                   if (showBack)
@@ -84,7 +93,7 @@ class HrModuleGlassHeader extends StatelessWidget {
                           () => Navigator.of(context).maybePop(),
                       icon: Icon(
                         Icons.arrow_back_ios_new_rounded,
-                        color: Colors.white,
+                        color: HrModuleColors.backButton,
                         size: 18.tsp,
                       ),
                       padding: EdgeInsets.zero,
@@ -99,7 +108,7 @@ class HrModuleGlassHeader extends StatelessWidget {
                       style: GoogleFonts.poppins(
                         fontSize: 16.tsp,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        color: HrModuleColors.heading,
                         height: 1.1,
                         decoration: TextDecoration.none,
                       ),
@@ -118,7 +127,7 @@ class HrModuleGlassHeader extends StatelessWidget {
           SizedBox(
             height: bottomHeight,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(8.tw, 0, 8.tw, 6.th),
+              padding: EdgeInsets.fromLTRB(8.tw, 0, 8.tw, 2.th),
               child: bottom!,
             ),
           ),
@@ -133,21 +142,65 @@ class HrModuleGlassHeader extends StatelessWidget {
         title: title,
         bottomHeight: bottomHeight,
       ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ChatUnifiedHeaderBackdrop.layer(
-            accentTint: accentTint,
-            showLines: false,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              HrModuleColors.pageGradientTop.withValues(alpha: 0.55),
+              HrModuleColors.pageGradientMid.withValues(alpha: 0.28),
+              Colors.white.withValues(alpha: 0.0),
+            ],
+            stops: const [0.0, 0.55, 1.0],
           ),
-          chrome,
-        ],
+        ),
+        child: chrome,
       ),
     );
   }
 }
 
-/// Full-screen HR shell: glass header on top, module body below.
+/// Material [AppBar] themed for HR screens that have not yet migrated to
+/// [HrModuleGlassHeader] (heading = bottle green, back = maroon).
+abstract final class HrModuleChrome {
+  static AppBar appBar({
+    required String title,
+    List<Widget>? actions,
+    PreferredSizeWidget? bottom,
+    VoidCallback? onBack,
+  }) {
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      leading: onBack == null
+          ? null
+          : IconButton(
+              onPressed: onBack,
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: HrModuleColors.backButton,
+                size: 18,
+              ),
+            ),
+      iconTheme: const IconThemeData(color: HrModuleColors.backButton),
+      actionsIconTheme: const IconThemeData(color: HrModuleColors.heading),
+      title: Text(
+        title,
+        style: GoogleFonts.poppins(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          color: HrModuleColors.heading,
+        ),
+      ),
+      actions: actions,
+      bottom: bottom,
+    );
+  }
+}
+
+/// Full-screen HR shell: frosted page wash + glass header + body.
 class HrModuleGlassShell extends StatelessWidget {
   const HrModuleGlassShell({
     super.key,
@@ -174,18 +227,7 @@ class HrModuleGlassShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: background ??
-          const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFFE8EBF0),
-                Color(0xFFF3F5F9),
-                Color(0xFFFFFFFF),
-              ],
-              stops: [0.0, 0.42, 1.0],
-            ),
-          ),
+          const BoxDecoration(gradient: HrModuleColors.pageGradient),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

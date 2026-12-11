@@ -7,6 +7,7 @@ import 'package:el_race/core/theme/hr_module_colors.dart';
 import 'package:el_race/core/theme/hr_module_layout.dart';
 import 'package:el_race/core/theme/hr_module_typography.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
+import 'package:el_race/core/widgets/hr_management/hr_module_glass_header.dart';
 import 'package:el_race/ui/presentation/hr_management/widgets/hr_request_form_ui.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -165,16 +166,11 @@ class _HrSimCardRequestScreenState extends ConsumerState<HrSimCardRequestScreen>
         ? DateFormat('dd MMM yyyy').format(_requiredBy!)
         : 'Pick date';
 
-    return Scaffold(
-      backgroundColor: HrModuleColors.surface,
-      appBar: AppBar(
-        backgroundColor: HrModuleColors.surface,
-        foregroundColor: HrModuleColors.text,
-        title: Text(
-          'SIM Card Request',
-          style: HrModuleTypography.sectionHeading().copyWith(fontSize: 18.tsp),
-        ),
-      ),
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: HrModuleColors.pageGradient),
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: HrModuleChrome.appBar(title: 'SIM Card Request'),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -288,6 +284,7 @@ class _HrSimCardRequestScreenState extends ConsumerState<HrSimCardRequestScreen>
             ),
           ],
         ),
+      ),
       ),
     );
   }
