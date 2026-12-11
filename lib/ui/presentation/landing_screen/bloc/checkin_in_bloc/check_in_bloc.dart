@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:dio/dio.dart';
+import 'package:el_race/core/utils/network_error.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/core/services/attendance_server_time.dart';
 import 'package:el_race/core/services/attendance_status_sync_service.dart';
@@ -181,7 +182,15 @@ class CheckInBloc extends Bloc<CheckInEvent, CheckInState> {
         emit(const CheckInErrorST('No response data from server.'));
       }
     } catch (e) {
-      emit(CheckInErrorST('Error during check-in: $e'));
+      final raw = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      final message = raw.startsWith('No internet connection') ||
+              raw.startsWith('Something went wrong')
+          ? raw
+          : (raw.contains('SocketException') ||
+                  raw.contains('Failed host lookup')
+              ? friendlyNetworkError(e)
+              : raw);
+      emit(CheckInErrorST(message));
     } finally {
       // Emit loading complete
       emit(const CheckInLoadingST(isLoading: false));

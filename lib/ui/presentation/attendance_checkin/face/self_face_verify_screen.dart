@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -10,6 +11,7 @@ import 'package:el_race/core/site_management/face_recognition/face_min_device_ch
 import 'package:el_race/core/site_management/face_recognition/face_recognition_service.dart';
 import 'package:el_race/core/site_management/face_recognition/profile_photo_face_db.dart';
 import 'package:el_race/core/timesheet/services/face_capture_service.dart';
+import 'package:el_race/ui/presentation/attendance_checkin/data/face_fallback_repository.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_template_service.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_verify_result.dart';
 import 'package:el_race/ui/presentation/home_screen/widgets/home_glass_theme.dart';
@@ -228,24 +230,120 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
         );
         return;
       }
-      _failMatch();
+      await _failMatch();
     } finally {
       _busy = false;
       _burstBuf.clear();
     }
   }
 
-  void _failMatch() {
+  Future<void> _failMatch() async {
     _failCount += 1;
     _liveness.resetSession();
     if (_failCount >= 3) {
-      _popResult(SelfFaceVerifyResult.failedMatch);
+      final enroll = await _promptEnrollFallback();
+      if (enroll != true) {
+        _popResult(SelfFaceVerifyResult.failedMatch);
+        return;
+      }
+      final bytes = await _captureEnrollFrame();
+      if (bytes == null) {
+        _popResult(SelfFaceVerifyResult.failedMatch);
+        return;
+      }
+      if (mounted) setState(() => _guidance = 'Saving photo…');
+      final res = await FaceFallbackRepository().enroll(base64Encode(bytes));
+      if (!res.ok) {
+        if (mounted) setState(() => _guidance = res.error ?? 'Enroll failed');
+        _popResult(SelfFaceVerifyResult.failedMatch);
+        return;
+      }
+      await SelfFaceTemplateService.instance.rewarmAfterEnroll();
+      await _face.syncFaceDb();
+      _failCount = 0;
+      _autoFired = false;
+      if (mounted) setState(() => _guidance = 'Photo saved — verifying…');
+      await _restartStream();
       return;
     }
     if (mounted) {
       setState(
         () => _guidance = 'Face not matched — try again ($_failCount/3)',
       );
+    }
+  }
+
+  Future<bool?> _promptEnrollFallback() {
+    if (!mounted) return Future.value(false);
+    return showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16.r)),
+      ),
+      builder: (sheetContext) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 24.h),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Face not recognized — your profile photo may be unclear. '
+                'Enroll a clearer photo?',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w600,
+                  color: HomeGlassTheme.textPrimary,
+                ),
+              ),
+              SizedBox(height: 16.h),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext, false),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(sheetContext, true),
+                      child: const Text('Enroll'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Capture one still for fallback enroll. Quality gate only — no liveness
+  /// (profile photos are static too).
+  Future<Uint8List?> _captureEnrollFrame() async {
+    final cam = _camera;
+    if (cam == null || !cam.value.isInitialized) return null;
+    if (mounted) setState(() => _guidance = 'Capturing…');
+    try {
+      if (_streamListening) {
+        await cam.stopImageStream();
+        _streamListening = false;
+      }
+      final shot = await cam.takePicture();
+      final detection = await _capture.analyzeImageFile(shot.path);
+      if (!detection.quality.canCapture || detection.primaryFace == null) {
+        if (mounted) setState(() => _guidance = detection.quality.message);
+        return null;
+      }
+      return await File(shot.path).readAsBytes();
+    } catch (e) {
+      debugPrint('SelfFaceVerify enroll capture: $e');
+      return null;
     }
   }
 
@@ -304,7 +402,7 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
         );
         return;
       }
-      _failMatch();
+      await _failMatch();
       await _restartStream();
     } catch (e) {
       debugPrint('SelfFaceVerify shutter: $e');

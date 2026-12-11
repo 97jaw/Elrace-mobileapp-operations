@@ -2,6 +2,7 @@ import 'dart:developer';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:el_race/core/utils/network_error.dart';
 import 'package:el_race/ui/presentation/signin/data/repository.dart';
 import 'package:el_race/utils/api_query.dart';
 import 'package:intl/intl.dart';
@@ -92,7 +93,7 @@ class CheckInREpo {
       return response!;
     } catch (e) {
       log('checkInUser $e');
+      throw Exception(friendlyNetworkError(e));
     }
-    return null;
   }
 }

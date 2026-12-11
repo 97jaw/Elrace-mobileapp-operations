@@ -86,6 +86,16 @@ class SelfFaceTemplateService {
     _reason = message;
   }
 
+  /// After face-fallback enroll: bust CDN/browser max-age and rebuild template.
+  Future<void> rewarmAfterEnroll() async {
+    final empId = _employeeId;
+    if (empId == null) return;
+    final busted =
+        'https://erp.elrace.com/api/v2/employee/face_image/$empId'
+        '?v=${DateTime.now().millisecondsSinceEpoch}';
+    await warm(profilePhotoUrl: busted);
+  }
+
   /// Tests: self template DB is not the foreman roster singleton.
   ProfilePhotoFaceDb templateDb() => ProfilePhotoFaceDb.self;
 }

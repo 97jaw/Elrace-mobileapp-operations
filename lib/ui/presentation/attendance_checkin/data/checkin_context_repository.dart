@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:el_race/core/utils/network_error.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
 import 'package:el_race/ui/presentation/signin/data/model.dart';
@@ -28,7 +30,14 @@ class CheckinContextRepository {
       ..headers.addAll(headers)
       ..body = body;
 
-    final response = await http.Response.fromStream(await request.send());
+    final http.Response response;
+    try {
+      response = await http.Response.fromStream(
+        await request.send().timeout(const Duration(seconds: 20)),
+      );
+    } catch (e) {
+      throw Exception(friendlyNetworkError(e));
+    }
     if (response.statusCode != 200) {
       throw Exception('Failed to load check-in context: ${response.statusCode}');
     }
@@ -79,7 +88,14 @@ class CheckinContextRepository {
       ..headers.addAll(headers)
       ..body = body;
 
-    final response = await http.Response.fromStream(await request.send());
+    final http.Response response;
+    try {
+      response = await http.Response.fromStream(
+        await request.send().timeout(const Duration(seconds: 20)),
+      );
+    } catch (e) {
+      throw Exception(friendlyNetworkError(e));
+    }
     if (response.statusCode != 200) {
       throw Exception('Failed to load check-in projects: ${response.statusCode}');
     }
@@ -122,22 +138,29 @@ class CheckinContextRepository {
     }
 
     final url = Uri.parse('${UrlUtil.baseUrl}${UrlUtil.validateUserLocationApi}');
-    final response = await http.post(
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({
-        'jsonrpc': '2.0',
-        'params': {
-          'project_id': projectId,
-          'check_in_lat': latitude,
-          'check_in_long': longitude,
-          'office': null,
-        },
-      }),
-    );
+    final http.Response response;
+    try {
+      response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'jsonrpc': '2.0',
+              'params': {
+                'project_id': projectId,
+                'check_in_lat': latitude,
+                'check_in_long': longitude,
+                'office': null,
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+    } catch (e) {
+      throw Exception(friendlyNetworkError(e));
+    }
 
     if (response.statusCode != 200) {
       throw Exception('Location validation failed: ${response.statusCode}');

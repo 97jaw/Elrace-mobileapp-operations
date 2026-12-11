@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:el_race/core/services/attendance_status_sync_service.dart';
+import 'package:el_race/core/utils/checkin_permission_gate.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/core/widgets/timesheet/tm_marquee_text.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 /// Full-screen check-in activity: map + bottom sheet actions.
 class AttendanceCheckInActivity extends StatefulWidget {
@@ -38,8 +40,30 @@ class _AttendanceCheckInActivityState extends State<AttendanceCheckInActivity>
     // Cached once: reading login prefs is a full JSON parse, too costly
     // to repeat on every rebuild.
     _checkinWidgetDisabled = _resolveCheckinWidgetDisabled();
-    // Live flags: always fetch checkin_context on open (never cache from login).
-    _controller.initialize();
+    // Location gate first, then live checkin_context fetch.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_bootWithPermissions());
+    });
+  }
+
+  Future<void> _bootWithPermissions() async {
+    if (!mounted) return;
+    final locOk = await CheckinPermissionGate.ensure(
+      context,
+      Permission.location,
+      'Location',
+    );
+    if (!mounted) return;
+    if (!locOk) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please enable Location to continue check-in.',
+          ),
+        ),
+      );
+    }
+    await _controller.initialize();
   }
 
   @override

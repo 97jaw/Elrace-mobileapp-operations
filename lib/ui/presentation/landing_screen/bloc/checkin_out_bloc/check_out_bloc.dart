@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:dio/dio.dart';
+import 'package:el_race/core/utils/network_error.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/core/services/attendance_server_time.dart';
 import 'package:el_race/core/services/attendance_status_sync_service.dart';
@@ -195,7 +196,15 @@ class CheckOutBloc extends Bloc<CheckOutEvent, CheckOutState> {
       print('\n🔴 ===== CHECK-OUT BLOC: EXCEPTION =====');
       print('🔴 Error: $e');
       print('🔴 ========================================\n');
-      emit(CheckOutErrorST('Error during checkout: $e'));
+      final raw = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      final message = raw.startsWith('No internet connection') ||
+              raw.startsWith('Something went wrong')
+          ? raw
+          : (raw.contains('SocketException') ||
+                  raw.contains('Failed host lookup')
+              ? friendlyNetworkError(e)
+              : raw);
+      emit(CheckOutErrorST(message));
     } finally {
       // Emit loading complete
       emit(const CheckOutLoadingST(isLoading: false));

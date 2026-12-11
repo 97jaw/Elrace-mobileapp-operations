@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:el_race/core/services/attendance_status_sync_service.dart';
+import 'package:el_race/core/utils/checkin_permission_gate.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/data/services/auto_checkout_service.dart';
 import 'package:el_race/data/services/checkin_reminder_notification_service.dart';
@@ -21,6 +22,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 /// Check In / Check Out buttons — same API flow as [CustomSwipeButton].
 class CheckinActionButtons extends StatefulWidget {
@@ -141,6 +143,20 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
         score: 0,
         livenessOk: true,
       );
+    }
+    if (!mounted) return null;
+    final camOk = await CheckinPermissionGate.ensure(
+      context,
+      Permission.camera,
+      'Camera',
+    );
+    if (!camOk) {
+      if (!mounted) return null;
+      await _showCheckoutInfoDialog(
+        title: 'Camera needed',
+        message: 'Please enable Camera to continue check-in.',
+      );
+      return null;
     }
     if (!mounted) return null;
     final result = await Navigator.of(context).push<SelfFaceVerifyResult>(

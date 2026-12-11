@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:el_race/core/utils/network_error.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/data/checkin_context_repository.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_template_service.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
@@ -131,10 +132,26 @@ class CheckinActivityController extends ChangeNotifier {
     } catch (e) {
       _state = _state.copyWith(
         loading: false,
-        error: e.toString(),
+        error: _userFacingError(e),
       );
       notifyListeners();
     }
+  }
+
+  /// Prefer friendly network copy; never surface raw SocketException text.
+  String _userFacingError(Object e) {
+    final raw = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+    if (raw.startsWith('No internet connection') ||
+        raw.startsWith('Something went wrong')) {
+      return raw;
+    }
+    if (raw.contains('SocketException') ||
+        raw.contains('Failed host lookup') ||
+        raw.contains('ClientException') ||
+        raw.contains('TimeoutException')) {
+      return friendlyNetworkError(e);
+    }
+    return raw;
   }
 
   /// Tries GPS again, e.g. after the user comes back from Settings.
@@ -162,7 +179,7 @@ class CheckinActivityController extends ChangeNotifier {
       notifyListeners();
       _warmFaceTemplate(context);
     } catch (e) {
-      _state = _state.copyWith(error: e.toString());
+      _state = _state.copyWith(error: _userFacingError(e));
       notifyListeners();
     }
   }
