@@ -12,14 +12,17 @@ class ApproveRequest extends ApprovalEvent {
   final String token;
   final List<String> userIds;
   final String? comment;
+  final String? delegateEmployeeId;
   const ApproveRequest(
       {required this.requestId,
       required this.type,
       required this.token,
       required this.userIds,
-      this.comment});
+      this.comment,
+      this.delegateEmployeeId});
   @override
-  List<Object?> get props => [requestId, type, token, userIds, comment];
+  List<Object?> get props =>
+      [requestId, type, token, userIds, comment, delegateEmployeeId];
 }
 
 class RejectRequest extends ApprovalEvent {

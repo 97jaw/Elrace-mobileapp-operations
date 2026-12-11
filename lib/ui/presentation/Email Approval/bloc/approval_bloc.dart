@@ -269,6 +269,7 @@ class ApprovalBloc extends Bloc<ApprovalEvent, ApprovalState> {
     required String action,
     required String? comment,
     required String type,
+    String? delegateEmployeeId,
   }) async {
     final token = SharedPref.getLoginData().result?.token;
 
@@ -292,6 +293,10 @@ class ApprovalBloc extends Bloc<ApprovalEvent, ApprovalState> {
         "action": action,
         "comment": comment,
       };
+      if (delegateEmployeeId != null && delegateEmployeeId.isNotEmpty) {
+        params["delegate_employee_id"] =
+            int.tryParse(delegateEmployeeId) ?? delegateEmployeeId;
+      }
     } else {
       // RFQ, Invoice, Petty Cash, LPO use tier review endpoint
       apiUrl = 'https://erp.elrace.com/api/record/tier_review';
@@ -370,6 +375,7 @@ class ApprovalBloc extends Bloc<ApprovalEvent, ApprovalState> {
               action: action,
               comment: event.comment ?? "Request approved.",
               type: event.type,
+              delegateEmployeeId: event.delegateEmployeeId,
             );
 
             // Check HTTP status code first

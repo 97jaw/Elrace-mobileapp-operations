@@ -148,6 +148,8 @@ class _HrDetailsScreenState extends State<HrDetailsScreen> {
   Map<String, dynamic> _formData = const {};
   Map<String, dynamic> _employeeInfo = const {};
   Map<String, dynamic> _requestInfo = const {};
+  Map<String, dynamic> _delegationInfo = {};
+  int? _selectedDelegateId;
 
   String _safe(dynamic v, {String fallback = ''}) {
     if (v == null) return fallback;
@@ -964,6 +966,7 @@ class _HrDetailsScreenState extends State<HrDetailsScreen> {
         final requestInfo = _asMap(rawData['request_info']).isNotEmpty
             ? _asMap(rawData['request_info'])
             : _asMap(formData['request_info']);
+        final delegationInfo = _asMap(rawData['delegation_info']);
 
         print('🟢 Success - FormData: $formData');
         if (employeeInfo.isNotEmpty) {
@@ -977,6 +980,13 @@ class _HrDetailsScreenState extends State<HrDetailsScreen> {
           _formData = Map<String, dynamic>.from(formData);
           _employeeInfo = Map<String, dynamic>.from(employeeInfo);
           _requestInfo = Map<String, dynamic>.from(requestInfo);
+          _delegationInfo = Map<String, dynamic>.from(delegationInfo);
+          final cur = delegationInfo['current_delegate_id'];
+          if (cur is int) {
+            _selectedDelegateId = cur;
+          } else if (cur != null) {
+            _selectedDelegateId = int.tryParse('$cur');
+          }
           _isLoading = false;
         });
       } else {
@@ -1944,6 +1954,84 @@ class _HrDetailsScreenState extends State<HrDetailsScreen> {
     );
   }
 
+  bool get _requiresDelegate => _delegationInfo['requires_delegate'] == true;
+
+  List<Map<String, dynamic>> get _delegateCandidates {
+    final raw = _delegationInfo['candidates'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Widget _delegateSection() {
+    if (!_requiresDelegate) return const SizedBox.shrink();
+    final items = _delegateCandidates;
+    final selectedInList = items.any((e) {
+      final id = e['id'];
+      final parsed = id is int ? id : int.tryParse('$id');
+      return parsed != null && parsed == _selectedDelegateId;
+    });
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 8.th),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Delegate (required)',
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.w600,
+              fontSize: 13.tsp,
+              color: ApprovalsOverviewTheme.textDark,
+            ),
+          ),
+          SizedBox(height: 6.th),
+          DropdownButtonFormField<int>(
+            value: selectedInList ? _selectedDelegateId : null,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              hintText: 'Select a delegate employee',
+            ),
+            items: [
+              for (final e in items)
+                if ((e['id'] is int
+                        ? e['id'] as int
+                        : int.tryParse('${e['id']}')) !=
+                    null)
+                  DropdownMenuItem<int>(
+                    value: e['id'] is int
+                        ? e['id'] as int
+                        : int.parse('${e['id']}'),
+                    child: Text(
+                      [
+                        e['name']?.toString(),
+                        if ((e['job_title']?.toString() ?? '').trim().isNotEmpty)
+                          e['job_title']?.toString(),
+                      ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' — '),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+            ],
+            onChanged: (v) => setState(() => _selectedDelegateId = v),
+          ),
+          if (items.isEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: 6.th),
+              child: Text(
+                'No delegate found in this section. Contact HR.',
+                style: GoogleFonts.poppins(
+                  color: Colors.redAccent,
+                  fontSize: 12.tsp,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _floatingApprovalBar(String userId) {
     return Container(
       decoration: BoxDecoration(
@@ -1968,6 +2056,8 @@ class _HrDetailsScreenState extends State<HrDetailsScreen> {
           variant: ApprovalActionButtonsVariant.glass,
           showHrApproveConfirmation: true,
           enableFakeApproveDemo: _isLocalFakeRequest,
+          delegateRequired: _requiresDelegate,
+          delegateProvider: () => _selectedDelegateId?.toString(),
           onRejectedLocked: () {
             if (!mounted) return;
             setState(() => _rejectedLocked = true);
@@ -3887,6 +3977,7 @@ class _HrDetailsScreenState extends State<HrDetailsScreen> {
                                                   SizedBox(height: 8.tw),
                                                 ],
                                               ),
+                                            if (showActions) _delegateSection(),
                                           ],
                                         ),
                                       ),

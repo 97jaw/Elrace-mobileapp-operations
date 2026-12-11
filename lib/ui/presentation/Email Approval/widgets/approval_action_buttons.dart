@@ -31,6 +31,8 @@ class ApprovalActionButtons extends StatelessWidget {
   final bool enableFakeApproveDemo;
   final bool useProvidedComment;
   final String? Function()? commentProvider;
+  final bool delegateRequired;
+  final String? Function()? delegateProvider;
 
   /// When set, glass buttons skip the Odoo [ApprovalBloc] and call this instead
   /// (confirm dialog, then the callback). Used by timesheet Sign Document.
@@ -55,6 +57,8 @@ class ApprovalActionButtons extends StatelessWidget {
     this.enableFakeApproveDemo = false,
     this.useProvidedComment = false,
     this.commentProvider,
+    this.delegateRequired = false,
+    this.delegateProvider,
     this.onLocalAction,
   });
 
@@ -359,6 +363,19 @@ class ApprovalActionButtons extends StatelessWidget {
                     }
 
                     if (label == 'APPROVE') {
+                      if (delegateRequired) {
+                        final del = delegateProvider?.call();
+                        if (del == null || del.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Please select a delegate employee before approving.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                      }
                       context.read<ApprovalBloc>().add(
                             ApproveRequest(
                               requestId: requestId,
@@ -366,6 +383,7 @@ class ApprovalActionButtons extends StatelessWidget {
                               token: token,
                               userIds: userIds,
                               comment: finalComment,
+                              delegateEmployeeId: delegateProvider?.call(),
                             ),
                           );
                     } else {
@@ -527,6 +545,19 @@ class ApprovalActionButtons extends StatelessWidget {
                     }
 
                     if (label == 'APPROVE') {
+                      if (delegateRequired) {
+                        final del = delegateProvider?.call();
+                        if (del == null || del.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Please select a delegate employee before approving.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                      }
                       context.read<ApprovalBloc>().add(
                             ApproveRequest(
                               requestId: requestId,
@@ -534,6 +565,7 @@ class ApprovalActionButtons extends StatelessWidget {
                               token: token,
                               userIds: userIds,
                               comment: finalComment,
+                              delegateEmployeeId: delegateProvider?.call(),
                             ),
                           );
                     } else {
@@ -1063,6 +1095,19 @@ class ApprovalActionButtons extends StatelessWidget {
           }
 
           if (actionLabel == 'APPROVE') {
+            if (delegateRequired) {
+              final del = delegateProvider?.call();
+              if (del == null || del.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Please select a delegate employee before approving.',
+                    ),
+                  ),
+                );
+                return;
+              }
+            }
             context.read<ApprovalBloc>().add(
                   ApproveRequest(
                     requestId: requestId,
@@ -1070,6 +1115,7 @@ class ApprovalActionButtons extends StatelessWidget {
                     token: token,
                     userIds: userIds,
                     comment: finalComment,
+                    delegateEmployeeId: delegateProvider?.call(),
                   ),
                 );
           } else {
@@ -1254,6 +1300,19 @@ class ApprovalActionButtons extends StatelessWidget {
                   }
 
                   if (label == "APPROVE") {
+                    if (delegateRequired) {
+                      final del = delegateProvider?.call();
+                      if (del == null || del.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Please select a delegate employee before approving.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                    }
                     context.read<ApprovalBloc>().add(
                           ApproveRequest(
                             requestId: requestId,
@@ -1261,6 +1320,7 @@ class ApprovalActionButtons extends StatelessWidget {
                             token: token,
                             userIds: userIds,
                             comment: finalComment,
+                            delegateEmployeeId: delegateProvider?.call(),
                           ),
                         );
                   } else if (label == "REJECT") {
