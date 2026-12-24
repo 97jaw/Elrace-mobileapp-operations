@@ -48,12 +48,12 @@ class CheckinGeofenceService {
     required TimesheetGeoPoint? userPoint,
     required List<CheckinAllowedProject> projects,
   }) {
-    if (projects.isEmpty) return null;
-    if (userPoint == null) return projects.first;
-
+    final located = projects.where((p) => p.hasCoordinates).toList();
+    if (located.isEmpty) return null;
+    if (userPoint == null) return located.first;
     CheckinAllowedProject? best;
     double? bestDistance;
-    for (final project in projects) {
+    for (final project in located) {
       final distance = distanceMeters(userPoint: userPoint, project: project);
       if (distance == null) continue;
       if (bestDistance == null || distance < bestDistance) {
@@ -61,6 +61,6 @@ class CheckinGeofenceService {
         best = project;
       }
     }
-    return best ?? projects.first;
+    return best ?? located.first;
   }
 }

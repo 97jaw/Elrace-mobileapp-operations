@@ -264,6 +264,7 @@ class CheckinActivityController extends ChangeNotifier {
   }
 
   void selectProject(CheckinAllowedProject project) {
+    if (!project.hasCoordinates) return;
     _state = _state.copyWith(
       selectedProject: project,
       userManuallySelectedProject: true,
@@ -286,7 +287,11 @@ class CheckinActivityController extends ChangeNotifier {
       userPoint: userPoint,
       projects: projects,
     );
-    if (nearest == null) return;
+    if (nearest == null) {
+      _state = _state.copyWith(clearSelectedProject: true);
+      if (notify) notifyListeners();
+      return;
+    }
 
     _state = _state.copyWith(selectedProject: nearest);
     _updateGeofencePreview(notify: false);

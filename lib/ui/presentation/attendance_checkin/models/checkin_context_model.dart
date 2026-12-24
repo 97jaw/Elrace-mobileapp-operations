@@ -52,6 +52,7 @@ class CheckinAllowedProject {
     required this.accessType,
     this.hasCoordinates = true,
     this.isSelected = false,
+    this.locationMissingMessage = '',
   });
 
   final int projectId;
@@ -65,6 +66,9 @@ class CheckinAllowedProject {
 
   /// Server `is_selected`: project comes from Projects Attendance.
   final bool isSelected;
+
+  /// Server `location_missing_message` when the project has no coordinates.
+  final String locationMissingMessage;
 
   factory CheckinAllowedProject.fromJson(Map<String, dynamic> json) {
     final lat = _readDouble(json['lat']);
@@ -83,6 +87,8 @@ class CheckinAllowedProject {
       hasCoordinates: json['has_coordinates'] != false &&
           _hasValidCoordinates(lat, lng),
       isSelected: json['is_selected'] == true,
+      locationMissingMessage:
+          json['location_missing_message']?.toString() ?? '',
     );
   }
 }

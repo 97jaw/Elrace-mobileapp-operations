@@ -138,45 +138,76 @@ class _CheckinProjectSearchPanelState extends State<CheckinProjectSearchPanel> {
                     ),
                     itemBuilder: (context, index) {
                       final project = filtered[index];
+                      final selectable = project.hasCoordinates;
                       final isSelected =
                           project.projectId == widget.selectedProjectId;
                       return InkWell(
-                        onTap: () {
-                          widget.onProjectSelected(project);
-                          widget.onClose();
-                        },
-                        child: Container(
-                          color: isSelected
-                              ? HomeGlassTheme.maroon.withValues(alpha: 0.05)
-                              : null,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 12.w,
-                            vertical: 10.h,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                project.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 12.sp,
-                                  fontWeight: FontWeight.w600,
-                                  color: HomeGlassTheme.textPrimary,
-                                ),
-                              ),
-                              if (project.woRefNo.isNotEmpty) ...[
-                                SizedBox(height: 2.h),
+                        onTap: selectable
+                            ? () {
+                                widget.onProjectSelected(project);
+                                widget.onClose();
+                              }
+                            : null,
+                        child: Opacity(
+                          opacity: selectable ? 1 : 0.5,
+                          child: Container(
+                            color: isSelected
+                                ? HomeGlassTheme.maroon.withValues(alpha: 0.05)
+                                : null,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 12.w,
+                              vertical: 10.h,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  project.woRefNo,
+                                  project.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.poppins(
-                                    fontSize: 10.sp,
-                                    color: HomeGlassTheme.textSecondary,
+                                    fontSize: 12.sp,
+                                    fontWeight: FontWeight.w600,
+                                    color: HomeGlassTheme.textPrimary,
                                   ),
                                 ),
+                                if (project.woRefNo.isNotEmpty) ...[
+                                  SizedBox(height: 2.h),
+                                  Text(
+                                    project.woRefNo,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 10.sp,
+                                      color: HomeGlassTheme.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                                if (!selectable) ...[
+                                  SizedBox(height: 4.h),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.location_off_outlined,
+                                        size: 12.sp,
+                                        color: Colors.orange.shade800,
+                                      ),
+                                      SizedBox(width: 4.w),
+                                      Expanded(
+                                        child: Text(
+                                          project.locationMissingMessage
+                                                  .isNotEmpty
+                                              ? project.locationMissingMessage
+                                              : 'Location not set — contact Document Controller',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 10.sp,
+                                            color: Colors.orange.shade800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       );
