@@ -83,6 +83,7 @@ class CheckInBloc extends Bloc<CheckInEvent, CheckInState> {
         faceVerified: event.faceVerified,
         faceScore: event.faceScore,
         livenessOk: event.livenessOk,
+        projectId: event.projectId,
       );
 
       // Handle response and emit corresponding states

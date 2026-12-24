@@ -66,7 +66,10 @@ abstract final class CheckinSheetLogic {
     return CheckinLocationCardState.anywhere;
   }
 
-  static String infoStripMessage(CheckinLocationCardState state) {
+  static String infoStripMessage(
+    CheckinLocationCardState state, {
+    String? serverMessage,
+  }) {
     switch (state) {
       case CheckinLocationCardState.inside:
       case CheckinLocationCardState.anywhere:
@@ -77,7 +80,8 @@ abstract final class CheckinSheetLogic {
       case CheckinLocationCardState.noLinkedLocation:
         return 'No linked location — contact HR';
       case CheckinLocationCardState.mobileDisabled:
-        return 'Mobile check-in is not enabled for your profile';
+        return serverMessage ??
+            'Mobile check-in is not enabled for your profile';
     }
   }
 

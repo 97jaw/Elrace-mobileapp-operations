@@ -93,6 +93,7 @@ class CheckOutBloc extends Bloc<CheckOutEvent, CheckOutState> {
         faceVerified: event.faceVerified,
         faceScore: event.faceScore,
         livenessOk: event.livenessOk,
+        projectId: event.projectId,
       );
 
       // Handle response and emit corresponding states

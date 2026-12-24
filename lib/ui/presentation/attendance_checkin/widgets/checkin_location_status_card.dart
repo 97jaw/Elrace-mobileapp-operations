@@ -12,6 +12,7 @@ class CheckinLocationStatusCard extends StatelessWidget {
     this.distanceMeters,
     this.radiusMeters,
     this.remote = false,
+    this.message,
   });
 
   final CheckinLocationCardState state;
@@ -19,9 +20,16 @@ class CheckinLocationStatusCard extends StatelessWidget {
   final double? radiusMeters;
   final bool remote;
 
+  /// Server text for the disabled state (Projects Attendance block).
+  final String? message;
+
   @override
   Widget build(BuildContext context) {
-    final visual = _visualFor(state, remote: remote);
+    final visual = _visualFor(
+      state,
+      remote: remote,
+      deviceOnly: message != null,
+    );
     final radiusText = radiusMeters == null
         ? null
         : 'Allowed radius ${radiusMeters!.round()} m';
@@ -30,6 +38,7 @@ class CheckinLocationStatusCard extends StatelessWidget {
       state: state,
       away: away,
       radiusText: radiusText,
+      message: message,
     );
 
     return Row(
@@ -65,9 +74,10 @@ class CheckinLocationStatusCard extends StatelessWidget {
                 SizedBox(height: 4.h),
                 Text(
                   subtitle,
-                  maxLines: 1,
+                  maxLines:
+                      state == CheckinLocationCardState.mobileDisabled ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
-                  softWrap: false,
+                  softWrap: state == CheckinLocationCardState.mobileDisabled,
                   style: GoogleFonts.poppins(
                     fontSize: 12.sp,
                     fontWeight: FontWeight.w500,
@@ -114,6 +124,7 @@ class CheckinLocationStatusCard extends StatelessWidget {
     required CheckinLocationCardState state,
     required String away,
     required String? radiusText,
+    String? message,
   }) {
     switch (state) {
       case CheckinLocationCardState.inside:
@@ -122,9 +133,10 @@ class CheckinLocationStatusCard extends StatelessWidget {
         return '$away • $radiusText';
       case CheckinLocationCardState.waitingGps:
         return radiusText;
+      case CheckinLocationCardState.mobileDisabled:
+        return message;
       case CheckinLocationCardState.anywhere:
       case CheckinLocationCardState.noLinkedLocation:
-      case CheckinLocationCardState.mobileDisabled:
         return null;
     }
   }
@@ -132,6 +144,7 @@ class CheckinLocationStatusCard extends StatelessWidget {
   static _CardVisual _visualFor(
     CheckinLocationCardState state, {
     bool remote = false,
+    bool deviceOnly = false,
   }) {
     switch (state) {
       case CheckinLocationCardState.inside:
@@ -182,13 +195,15 @@ class CheckinLocationStatusCard extends StatelessWidget {
           chipBg: Color(0xFFF3F4F6),
         );
       case CheckinLocationCardState.mobileDisabled:
-        return const _CardVisual(
-          title: 'Mobile check-in unavailable',
+        return _CardVisual(
+          title: deviceOnly
+              ? 'Use attendance device'
+              : 'Mobile check-in unavailable',
           icon: Icons.phonelink_erase,
           accent: HomeGlassTheme.textSecondary,
           titleColor: HomeGlassTheme.textPrimary,
-          iconBg: Color(0xFFF3F4F6),
-          chipBg: Color(0xFFF3F4F6),
+          iconBg: const Color(0xFFF3F4F6),
+          chipBg: const Color(0xFFF3F4F6),
         );
     }
   }

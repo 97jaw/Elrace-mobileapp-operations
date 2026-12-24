@@ -13,6 +13,7 @@ final class CheckOutET extends CheckOutEvent {
   final bool? faceVerified;
   final double? faceScore;
   final bool? livenessOk;
+  final int? projectId;
 
   const CheckOutET(
     this.checkInRecordId, {
@@ -20,6 +21,7 @@ final class CheckOutET extends CheckOutEvent {
     this.faceVerified,
     this.faceScore,
     this.livenessOk,
+    this.projectId,
   });
 
   @override
@@ -29,5 +31,6 @@ final class CheckOutET extends CheckOutEvent {
         faceVerified ?? false,
         faceScore ?? -1.0,
         livenessOk ?? false,
+        projectId ?? 0,
       ];
 }

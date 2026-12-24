@@ -12,9 +12,13 @@ final class CheckInET extends CheckInEvent {
     this.faceVerified,
     this.faceScore,
     this.livenessOk,
+    this.projectId,
   });
 
   final bool? faceVerified;
   final double? faceScore;
   final bool? livenessOk;
+
+  /// Carousel project the user checks in at (server validates radius).
+  final int? projectId;
 }

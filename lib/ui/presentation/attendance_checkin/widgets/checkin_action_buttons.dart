@@ -323,6 +323,7 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
             faceVerified: face?.verified,
             faceScore: face?.score,
             livenessOk: face?.livenessOk,
+            projectId: widget.selectedProjectId,
           ),
         );
     await Get.find<TimerController>().startTimer();
@@ -342,6 +343,7 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
             faceVerified: face?.verified,
             faceScore: face?.score,
             livenessOk: face?.livenessOk,
+            projectId: widget.selectedProjectId,
           ),
         );
     await Get.find<TimerController>().stopTimer();

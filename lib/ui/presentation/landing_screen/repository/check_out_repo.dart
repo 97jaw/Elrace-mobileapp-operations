@@ -31,6 +31,7 @@ class CheckOutRepo {
     bool? faceVerified,
     double? faceScore,
     bool? livenessOk,
+    int? projectId,
   }) async {
     final loginResponse = await _userRepo.getLoginResponse();
 
@@ -62,6 +63,7 @@ class CheckOutRepo {
       if (faceVerified != null) params['face_verified'] = faceVerified;
       if (faceScore != null) params['face_score'] = faceScore;
       if (livenessOk != null) params['liveness_ok'] = livenessOk;
+      if (projectId != null && projectId > 0) params['project_id'] = projectId;
       Map<String, dynamic> data = {
         "jsonrpc": "2.0",
         "params": params,

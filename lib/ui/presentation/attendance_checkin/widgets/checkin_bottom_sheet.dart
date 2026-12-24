@@ -80,6 +80,9 @@ class CheckinBottomSheet extends StatelessWidget {
                   radiusMeters: selectedProject?.geofenceRadiusM ??
                       contextModel.defaultRadiusM,
                   remote: contextModel.remote,
+                  message: cardState == CheckinLocationCardState.mobileDisabled
+                      ? contextModel.mobileBlockMessage
+                      : null,
                 ),
                 SizedBox(height: 14.h),
                 Container(

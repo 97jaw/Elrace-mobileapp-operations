@@ -337,4 +337,52 @@ void main() {
       );
     });
   });
+
+  test('context parses Projects Attendance block keys', () {
+    final model = CheckinContextModel.fromJson({
+      'mobile_checkin_allowed': false,
+      'today_status': <String, dynamic>{},
+      'mobile_block_reason': 'job_not_eligible',
+      'mobile_block_message': 'Use the attendance device.',
+      'att_mode': 'none',
+    });
+    expect(model.mobileBlockReason, 'job_not_eligible');
+    expect(model.mobileBlockMessage, 'Use the attendance device.');
+    expect(model.attMode, 'none');
+  });
+
+  test('old server: block keys missing -> null', () {
+    final model = CheckinContextModel.fromJson({
+      'mobile_checkin_allowed': true,
+      'today_status': <String, dynamic>{},
+    });
+    expect(model.mobileBlockReason, isNull);
+    expect(model.mobileBlockMessage, isNull);
+    expect(model.attMode, isNull);
+  });
+
+  test('infoStripMessage prefers server message when disabled', () {
+    expect(
+      CheckinSheetLogic.infoStripMessage(
+        CheckinLocationCardState.mobileDisabled,
+        serverMessage: 'Use the attendance device.',
+      ),
+      'Use the attendance device.',
+    );
+    expect(
+      CheckinSheetLogic.infoStripMessage(CheckinLocationCardState.mobileDisabled),
+      'Mobile check-in is not enabled for your profile',
+    );
+  });
+
+  test('project is_selected parsed', () {
+    final p = CheckinAllowedProject.fromJson({
+      'project_id': 7,
+      'name': 'X',
+      'lat': 25.2,
+      'lng': 55.3,
+      'is_selected': true,
+    });
+    expect(p.isSelected, isTrue);
+  });
 }

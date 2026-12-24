@@ -51,6 +51,7 @@ class CheckinAllowedProject {
     required this.geofenceRadiusM,
     required this.accessType,
     this.hasCoordinates = true,
+    this.isSelected = false,
   });
 
   final int projectId;
@@ -61,6 +62,9 @@ class CheckinAllowedProject {
   final double geofenceRadiusM;
   final String accessType;
   final bool hasCoordinates;
+
+  /// Server `is_selected`: project comes from Projects Attendance.
+  final bool isSelected;
 
   factory CheckinAllowedProject.fromJson(Map<String, dynamic> json) {
     final lat = _readDouble(json['lat']);
@@ -78,6 +82,7 @@ class CheckinAllowedProject {
       accessType: json['access_type']?.toString() ?? 'staff',
       hasCoordinates: json['has_coordinates'] != false &&
           _hasValidCoordinates(lat, lng),
+      isSelected: json['is_selected'] == true,
     );
   }
 }
@@ -181,6 +186,9 @@ class CheckinContextModel {
     this.faceRequired = false,
     this.hasFaceFallback = false,
     this.profilePhotoUrl,
+    this.mobileBlockReason,
+    this.mobileBlockMessage,
+    this.attMode,
   });
 
   final bool mobileCheckinAllowed;
@@ -208,6 +216,17 @@ class CheckinContextModel {
 
   /// Profile photo URL for the success card + self template warm.
   final String? profilePhotoUrl;
+
+  /// Server `mobile_block_reason`: why mobile check-in is off
+  /// (`job_not_eligible` / `no_project_selected`). Null = not blocked by
+  /// Projects Attendance (other reasons keep the generic text).
+  final String? mobileBlockReason;
+
+  /// Server `mobile_block_message`: show as-is on the disabled card.
+  final String? mobileBlockMessage;
+
+  /// Server `att_mode` (foreman / limited / all_projects / none / remote).
+  final String? attMode;
 
   bool get hasBiotimeAssignment =>
       biotimeOffices.isNotEmpty || biotimeTerminals.isNotEmpty;
@@ -243,6 +262,9 @@ class CheckinContextModel {
       faceRequired: json['face_required'] == true,
       hasFaceFallback: json['has_face_fallback'] == true,
       profilePhotoUrl: (photo == null || photo.isEmpty) ? null : photo,
+      mobileBlockReason: _readStringOrNull(json['mobile_block_reason']),
+      mobileBlockMessage: _readStringOrNull(json['mobile_block_message']),
+      attMode: _readStringOrNull(json['att_mode']),
     );
   }
 }
@@ -272,4 +294,10 @@ int? _readIntOrNull(dynamic value) {
 double _readDouble(dynamic value, {double fallback = 0}) {
   if (value is num) return value.toDouble();
   return double.tryParse(value?.toString() ?? '') ?? fallback;
+}
+
+String? _readStringOrNull(dynamic value) {
+  if (value == null || value == false) return null;
+  final text = value.toString().trim();
+  return text.isEmpty ? null : text;
 }
