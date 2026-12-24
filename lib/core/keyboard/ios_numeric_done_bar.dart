@@ -13,10 +13,14 @@ class IosNumericDoneBar extends StatefulWidget {
 class _IosNumericDoneBarState extends State<IosNumericDoneBar> {
   static const double _barHeight = 44;
 
+  TextInputType? _keyboardType;
+  bool _refreshScheduled = false;
+
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_onFocusChanged);
+    _scheduleKeyboardTypeRefresh();
   }
 
   @override
@@ -26,7 +30,20 @@ class _IosNumericDoneBarState extends State<IosNumericDoneBar> {
   }
 
   void _onFocusChanged() {
-    if (mounted) setState(() {});
+    _scheduleKeyboardTypeRefresh();
+  }
+
+  /// Focus can change during build. Read the tree only after the frame.
+  void _scheduleKeyboardTypeRefresh() {
+    if (_refreshScheduled) return;
+    _refreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshScheduled = false;
+      if (!mounted) return;
+      final next = _keyboardTypeOf(FocusManager.instance.primaryFocus);
+      if (next?.index == _keyboardType?.index) return;
+      setState(() => _keyboardType = next);
+    });
   }
 
   @override
@@ -56,7 +73,7 @@ class _IosNumericDoneBarState extends State<IosNumericDoneBar> {
   bool _shouldShow(BuildContext context) {
     if (Theme.of(context).platform != TargetPlatform.iOS) return false;
     if (MediaQuery.viewInsetsOf(context).bottom <= 0) return false;
-    final type = _keyboardTypeOf(FocusManager.instance.primaryFocus);
+    final type = _keyboardType;
     if (type == null) return false;
     return type.index == TextInputType.number.index ||
         type.index == TextInputType.phone.index;
