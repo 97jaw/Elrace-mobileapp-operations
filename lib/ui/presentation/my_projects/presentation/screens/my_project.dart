@@ -23,8 +23,8 @@ import 'package:el_race/ui/presentation/my_projects/presentation/widgets/client_
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_glass_chrome.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_metallic_kpi_row.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/models/projects_group_hub_filters.dart';
+import 'package:el_race/ui/presentation/home_screen/widgets/home_elrace_ai_fab.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/utils/projects_dashboard_access.dart';
-import 'package:el_race/ui/presentation/elrace_ai/elrace_ai_assistant_screen.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_group_hub_screen.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/models/projects_list_context.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_section_frame.dart';
@@ -132,13 +132,7 @@ class _MyProjectState extends State<MyProject> {
   }
 
   void _openAiAssistant() {
-    _runGuardedNavigate(() {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => const ProjectsAiAssistantScreen(),
-        ),
-      );
-    });
+    showElraceAiComingSoonDialog(context);
   }
 
   void _openGroupedProjectList({

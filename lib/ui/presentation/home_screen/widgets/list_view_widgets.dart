@@ -18,8 +18,6 @@ import 'package:el_race/ui/presentation/home_screen/widgets/purchase_category_wi
 import 'package:el_race/ui/presentation/home_screen/widgets/productivity_category_section_header.dart';
 import 'package:el_race/ui/presentation/home_screen/widgets/productivity_category_widgets.dart';
 import 'package:el_race/ui/presentation/home_screen/widgets/library_category_section_header.dart';
-import 'package:el_race/ui/presentation/home_screen/widgets/coming_soon_category_section_header.dart';
-import 'package:el_race/ui/presentation/home_screen/widgets/coming_soon_category_widgets.dart';
 import 'package:el_race/ui/presentation/home_screen/widgets/library_category_widgets.dart';
 import 'package:el_race/ui/presentation/home_screen/widgets/projects_category_widgets.dart';
 import 'package:el_race/ui/presentation/hr_management/hr_management_entry_screen.dart';
@@ -58,7 +56,7 @@ enum HomeTabletWidgetsPane {
   /// HR + Projects + Clients/Vendors
   section3,
 
-  /// Purchase + Productivity + Finance + Library + Coming Soon
+  /// Purchase + Productivity + Finance + Library
   section2,
 
   /// Full categorized list (phone / single-column)
@@ -1167,16 +1165,6 @@ class _ListViewWidgetsState extends State<ListViewWidgets> {
         ),
       );
       children.add(SizedBox(height: _isTabletPane ? 14 : 14.h));
-
-      children.addAll([
-        const ComingSoonCategorySectionHeader(),
-        SizedBox(height: _isTabletPane ? 10 : 10.h),
-        _fullWidthCard(
-          ComingSoonCategoryElraceAiCard(tabletCompact: tabletCompact),
-          height: _isTabletPane ? 178 : 170.h,
-          designHeight: 170,
-        ),
-      ]);
     }
 
     return Column(

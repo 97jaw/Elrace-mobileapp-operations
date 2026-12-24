@@ -1,12 +1,22 @@
 import 'package:el_race/core/utils/responsive_breakpoints.dart';
 import 'package:el_race/ui/presentation/productivity/theme/productivity_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 void showProductivityComingSoonSnackBar(
   BuildContext context, {
   required String featureLabel,
+}) {
+  showHomeBottomNoticeSnackBar(
+    context,
+    message: '$featureLabel — Coming soon',
+  );
+}
+
+/// Bottom row-sized notice, same shape as the earlier coming-soon snackbar.
+void showHomeBottomNoticeSnackBar(
+  BuildContext context, {
+  required String message,
 }) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
@@ -36,7 +46,7 @@ void showProductivityComingSoonSnackBar(
           SizedBox(width: 12.tw),
           Expanded(
             child: Text(
-              '$featureLabel — Coming soon',
+              message,
               style: GoogleFonts.poppins(
                 color: Colors.white,
                 fontSize: 13.tsp,

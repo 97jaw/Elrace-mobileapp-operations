@@ -8,9 +8,6 @@ import 'package:el_race/ui/presentation/Email%20Approval/screens/rfq_details_scr
 import 'package:el_race/ui/presentation/hr_management/hr_circular_announcements_screen.dart';
 import 'package:el_race/ui/presentation/hr_management/hr_request_detail_screen.dart';
 import 'package:el_race/ui/presentation/tasks/tasks_screen.dart';
-import 'package:el_race/ui/presentation/tasks_dashboard/screens/task_details.dart'
-    as firebase_task_details;
-import 'package:el_race/ui/presentation/tickets/screens/ticket_details_screen.dart';
 import 'package:el_race/ui/presentation/timesheet/widgets/tm_timesheet_approval_document_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,11 +44,9 @@ class NotificationRouteRegistry {
           type: (payload.params['type'] ?? 'INVOICE').toString(),
         );
       case 'firestore.todo':
-        if (payload.resId.isEmpty) return null;
-        return firebase_task_details.TaskDetailsScreen(taskId: payload.resId);
       case 'firestore.ticket':
-        if (payload.resId.isEmpty) return null;
-        return TicketDetailsScreen(ticketId: payload.resId);
+        // Task Management / Tickets hub is under maintenance.
+        return null;
       case 'hr.employee.document':
         if (payload.resId.isEmpty) return null;
         return DocumentByIdLoader(documentId: payload.resId);

@@ -1,33 +1,25 @@
 import 'package:el_race/ui/presentation/my_documents/screens/shared_documents_screen.dart';
-import 'package:el_race/ui/presentation/productivity/widgets/productivity_light_bottom_bar.dart';
-import 'package:el_race/ui/presentation/productivity/widgets/productivity_nav.dart';
-import 'package:el_race/ui/presentation/tasks_dashboard/models/task_filter.dart';
+import 'package:el_race/ui/presentation/productivity/widgets/productivity_coming_soon.dart';
 import 'package:flutter/material.dart';
 
-/// Deep-links from Productivity home widgets into live task/ticket modules.
+/// Home Productivity widgets. Task Management is parked under maintenance.
 class HomeProductivityNavigation {
   HomeProductivityNavigation._();
 
-  /// Always opens the productivity hub on the Home tab.
-  static void openTaskManagement(
-    BuildContext context, {
-    TaskFilter? filter,
-  }) {
-    ProductivityNav.openHub(
+  static const taskManagementMaintenanceMessage =
+      'Task Management is under maintenance';
+
+  static void openTaskManagement(BuildContext context) {
+    showHomeBottomNoticeSnackBar(
       context,
-      tab: ProductivityLightNavTab.home,
-      tasksFilter: filter ?? TaskFilter.all,
+      message: taskManagementMaintenanceMessage,
     );
   }
 
-  static void openTickets(
-    BuildContext context, {
-    bool highPriorityOnly = false,
-  }) {
-    ProductivityNav.openHub(
+  static void openTickets(BuildContext context) {
+    showHomeBottomNoticeSnackBar(
       context,
-      tab: ProductivityLightNavTab.tickets,
-      ticketsHighPriorityOnly: highPriorityOnly,
+      message: taskManagementMaintenanceMessage,
     );
   }
 

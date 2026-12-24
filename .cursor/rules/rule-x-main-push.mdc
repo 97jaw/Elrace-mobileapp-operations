@@ -1,0 +1,34 @@
+---
+description: Rule x — work on main, push, return to the previous branch, pull main. Apply only when the user says "rule x".
+alwaysApply: false
+---
+
+# Rule x
+
+When the user says **rule x**, follow this git flow for that task. It overrides
+the default "never write on main / open a PR" path in `branching-from-main.mdc`.
+
+## Flow
+
+1. Note the current branch name.
+2. If there is uncommitted work on that branch, stash it (including untracked
+   files that belong to that work). Do not discard it.
+3. Switch to an up-to-date `main`:
+   ```
+   git switch main
+   git pull --ff-only origin main
+   ```
+4. Do the requested work on `main`.
+5. Run `flutter analyze` and the related `flutter test`.
+6. Commit on `main` with a clear `feat(...)` / `fix(...)` / `chore(...)` message.
+7. Push `main` to origin. The user asked for this push.
+8. Switch back to the branch from step 1.
+9. Pull `main` into that branch (`git pull --ff-only origin main` when possible).
+10. Restore the stash from step 2.
+
+## Still never
+
+- Force-push
+- `git reset --hard`, `git stash drop`, `git rebase`
+- Change `pubspec.yaml` version unless asked
+- Deploy Firebase or Odoo production

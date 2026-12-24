@@ -1,7 +1,7 @@
-import 'package:el_race/ui/presentation/elrace_ai/elrace_ai_assistant_body.dart';
+import 'package:el_race/ui/presentation/purchase_management/widgets/purchase_coming_soon_plate.dart';
 import 'package:flutter/material.dart';
 
-/// Purchase hub embedded AI tab — reuses shared Elrace AI body.
+/// Purchase hub AI tab — parked until Elrace AI ships.
 class PurchaseManagementAiView extends StatelessWidget {
   const PurchaseManagementAiView({super.key, this.bottomPadding = 24});
 
@@ -9,16 +9,10 @@ class PurchaseManagementAiView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ElraceAiAssistantBody(
+    return PurchaseComingSoonPlate(
       title: 'Purchase AI',
-      subtitle:
-          'Ask about spend trends, pending RFQs, draft invoices, and '
-          'material request bottlenecks.',
-      suggestions: const [
-        'Summarize open LPOs this month',
-        'Which vendors have draft invoices?',
-        'Highlight urgent material requests',
-      ],
+      message: 'Elrace Ai features coming soon',
+      illustration: const Icon(Icons.auto_awesome, size: 48),
       bottomPadding: bottomPadding,
     );
   }

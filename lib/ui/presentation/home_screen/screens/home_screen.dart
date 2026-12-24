@@ -7,6 +7,7 @@ import 'package:el_race/ui/presentation/home_screen/bloc/location_bloc/location_
 import 'package:el_race/ui/presentation/home_screen/screens/biometric_sign_in_gate_screen.dart';
 import 'package:el_race/ui/presentation/home_screen/screens/main_home_content_widget.dart';
 import 'package:el_race/ui/presentation/home_screen/screens/main_screens.dart';
+import 'package:el_race/ui/presentation/home_screen/widgets/home_elrace_ai_fab.dart';
 import 'package:el_race/ui/presentation/home_screen/widgets/home_glass_theme.dart';
 import 'package:el_race/ui/presentation/home_screen/widgets/timer_controller.dart';
 import 'package:flutter/material.dart';
@@ -286,6 +287,20 @@ class _HomeScreenState extends State<HomeScreenPage>
             absorbing: gateLocked,
             child: const MainHomeContentWidget(),
           ),
+          if (!gateLocked)
+            BlocBuilder<HomeBloc, HomeState>(
+              buildWhen: (previous, current) => current is ReorderModeChanged,
+              builder: (context, state) {
+                if (HomeBloc.get(context).isReorderMode) {
+                  return const SizedBox.shrink();
+                }
+                return Positioned(
+                  right: 16.w,
+                  bottom: MediaQuery.paddingOf(context).bottom + 92.h,
+                  child: const HomeElraceAiFab(),
+                );
+              },
+            ),
           BlocBuilder<HomeBloc, HomeState>(
             buildWhen: (previous, current) => current is ReorderModeChanged,
             builder: (context, state) {
