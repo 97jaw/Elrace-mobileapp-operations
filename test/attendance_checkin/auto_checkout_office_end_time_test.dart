@@ -1,19 +1,11 @@
-import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/data/services/auto_checkout_service.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUp(() async {
-    SharedPreferences.setMockInitialValues({});
-    await SharedPref().instantiatePreferences();
-  });
-
   group('CheckinContextModel.office_end_time', () {
-    test('parses office_end_time from context data', () {
+    test('parses office_end_time 12:00', () {
       final model = CheckinContextModel.fromJson({
         'mobile_checkin_allowed': true,
         'biotime_offices': const [],
@@ -23,7 +15,7 @@ void main() {
       expect(model.officeEndTime, '12:00');
     });
 
-    test('missing office_end_time stays null for an old server', () {
+    test('missing office_end_time is null', () {
       final model = CheckinContextModel.fromJson({
         'mobile_checkin_allowed': true,
         'biotime_offices': const [],
@@ -33,43 +25,41 @@ void main() {
     });
   });
 
-  group('AutoCheckoutService office end', () {
-    test('saves a valid HH:mm for today and ignores invalid values', () async {
-      await AutoCheckoutService.saveOfficeEndTime('16:00');
-      expect(SharedPref().getPreferenceString('officeEndTime'), '16:00');
-      final now = DateTime.now();
+  group('AutoCheckoutService.officeEndFor', () {
+    test('saved today 16:00 returns 16:00', () {
+      final now = DateTime(2026, 12, 24, 9, 0);
+      final today = '${now.year}-${now.month}-${now.day}';
       expect(
-        SharedPref().getPreferenceString('officeEndTimeDate'),
-        '${now.year}-${now.month}-${now.day}',
+        AutoCheckoutService.officeEndFor(now, '16:00', today),
+        const TimeOfDay(hour: 16, minute: 0),
       );
-
-      await AutoCheckoutService.saveOfficeEndTime('4pm');
-      await AutoCheckoutService.saveOfficeEndTime(null);
-      expect(SharedPref().getPreferenceString('officeEndTime'), '16:00');
     });
 
-    test('uses saved office_end_time plus 10 minutes', () async {
-      await AutoCheckoutService.saveOfficeEndTime('16:00');
-      final now = DateTime.now();
-      final target = AutoCheckoutService.autoCheckoutTargetTime(now);
-      expect(target.hour, 16);
-      expect(target.minute, 10);
-    });
-
-    test('falls back to Friday 12:10 when pref is not today', () async {
-      await SharedPref().setPreferencesString('officeEndTime', '16:00');
-      await SharedPref().setPreferencesString('officeEndTimeDate', '2026-1-1');
-      final friday = DateTime(2026, 12, 25, 9, 0);
-      expect(friday.weekday, DateTime.friday);
-      final target = AutoCheckoutService.autoCheckoutTargetTime(friday);
-      expect(target, DateTime(2026, 12, 25, 12, 10));
-    });
-
-    test('falls back to 17:10 on a weekday when pref is missing', () {
+    test('saved on an old date falls back', () {
       final thursday = DateTime(2026, 12, 24, 9, 0);
       expect(thursday.weekday, DateTime.thursday);
-      final target = AutoCheckoutService.autoCheckoutTargetTime(thursday);
-      expect(target, DateTime(2026, 12, 24, 17, 10));
+      expect(
+        AutoCheckoutService.officeEndFor(thursday, '16:00', '2026-1-1'),
+        const TimeOfDay(hour: 17, minute: 0),
+      );
+    });
+
+    test('Friday fallback is 12:00', () {
+      final friday = DateTime(2026, 12, 25, 9, 0);
+      expect(friday.weekday, DateTime.friday);
+      expect(
+        AutoCheckoutService.officeEndFor(friday, null, null),
+        const TimeOfDay(hour: 12, minute: 0),
+      );
+    });
+
+    test('weekday fallback is 17:00', () {
+      final thursday = DateTime(2026, 12, 24, 9, 0);
+      expect(thursday.weekday, DateTime.thursday);
+      expect(
+        AutoCheckoutService.officeEndFor(thursday, null, null),
+        const TimeOfDay(hour: 17, minute: 0),
+      );
     });
   });
 }

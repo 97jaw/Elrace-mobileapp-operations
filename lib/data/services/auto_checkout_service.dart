@@ -8,17 +8,16 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:workmanager/workmanager.dart';
 
-/// خدمة تنفيذ الـ Auto Check-out التلقائي في الساعة 5:10 مساءً
+/// خدمة تنفيذ الـ Auto Check-out التلقائي بعد `office_end_time` بعشر دقائق
 ///
-/// هذه الخدمة تستخدم WorkManager لجدولة check-out تلقائي يومياً في الساعة 5:10 مساءً
-/// بدون طلب Face ID authentication
+/// هذه الخدمة تستخدم WorkManager لجدولة check-out تلقائي يومياً بعد وقت نهاية
+/// الدوام من السيرفر بعشر دقائق، بدون طلب Face ID authentication
 class AutoCheckoutService {
   static const String taskName = 'auto_checkout_task';
   static const String uniqueName = 'daily_auto_checkout';
   static const String _prefOfficeEnd = 'officeEndTime';
   static const String _prefOfficeEndDate = 'officeEndTimeDate';
   static const int _autoCheckoutDelayMinutes = 10;
-  static final RegExp _hhmm = RegExp(r'^\d{1,2}:\d{2}$');
 
   /// تهيئة خدمة الـ Auto Check-out
   static Future<void> initialize() async {
@@ -33,7 +32,7 @@ class AutoCheckoutService {
 
   /// Persist today's server `office_end_time` and re-time auto checkout if needed.
   static Future<void> saveOfficeEndTime(String? hhmm) async {
-    if (hhmm == null || !_hhmm.hasMatch(hhmm)) return;
+    if (hhmm == null || !RegExp(r'^\d{1,2}:\d{2}$').hasMatch(hhmm)) return;
     final now = DateTime.now();
     final today = '${now.year}-${now.month}-${now.day}';
     final changed = SharedPref().getPreferenceString(_prefOfficeEnd) != hhmm ||
@@ -47,40 +46,26 @@ class AutoCheckoutService {
 
   /// Today's office end: server value if saved today, else Friday 12:00 / 17:00.
   static TimeOfDay _officeEndToday(DateTime now) {
-    final today = '${now.year}-${now.month}-${now.day}';
-    final saved = SharedPref().getPreferenceString(_prefOfficeEnd);
-    final savedDate = SharedPref().getPreferenceString(_prefOfficeEndDate);
-    if (savedDate == today) {
-      final parsed = _parseHhmm(saved);
-      if (parsed != null) return parsed;
-    }
-    if (now.weekday == DateTime.friday) {
-      return const TimeOfDay(hour: 12, minute: 0);
-    }
-    return const TimeOfDay(hour: 17, minute: 0);
+    return officeEndFor(
+      now,
+      SharedPref().getPreferenceString(_prefOfficeEnd),
+      SharedPref().getPreferenceString(_prefOfficeEndDate),
+    );
   }
 
-  static TimeOfDay? _parseHhmm(String hhmm) {
-    if (!_hhmm.hasMatch(hhmm)) return null;
-    final parts = hhmm.split(':');
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null) return null;
-    if (hour > 23 || minute > 59) return null;
-    return TimeOfDay(hour: hour, minute: minute);
-  }
-
-  /// Auto checkout fires 10 minutes after today's office end.
+  /// Testable office-end resolver used by [_officeEndToday].
   @visibleForTesting
-  static DateTime autoCheckoutTargetTime(DateTime now) {
-    final officeEnd = _officeEndToday(now);
-    return DateTime(
-      now.year,
-      now.month,
-      now.day,
-      officeEnd.hour,
-      officeEnd.minute,
-    ).add(const Duration(minutes: _autoCheckoutDelayMinutes));
+  static TimeOfDay officeEndFor(DateTime now, String? saved, String? savedDate) {
+    final today = '${now.year}-${now.month}-${now.day}';
+    if (savedDate == today && saved != null && saved.contains(':')) {
+      final p = saved.split(':');
+      final h = int.tryParse(p[0]);
+      final m = int.tryParse(p[1]);
+      if (h != null && m != null) return TimeOfDay(hour: h, minute: m);
+    }
+    return now.weekday == DateTime.friday
+        ? const TimeOfDay(hour: 12, minute: 0)
+        : const TimeOfDay(hour: 17, minute: 0);
   }
 
   /// جدولة مهمة Auto Check-out اليومية
@@ -92,7 +77,9 @@ class AutoCheckoutService {
       await Workmanager().cancelByUniqueName(uniqueName);
 
       final now = DateTime.now();
-      DateTime targetTime = autoCheckoutTargetTime(now);
+      final end = _officeEndToday(now);
+      DateTime targetTime = DateTime(now.year, now.month, now.day, end.hour, end.minute)
+          .add(const Duration(minutes: _autoCheckoutDelayMinutes));
 
       // إذا فات وقت اليوم، جدول للغد
       if (now.isAfter(targetTime)) {
