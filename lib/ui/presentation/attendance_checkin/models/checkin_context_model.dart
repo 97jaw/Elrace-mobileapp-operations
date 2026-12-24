@@ -195,6 +195,7 @@ class CheckinContextModel {
     this.mobileBlockReason,
     this.mobileBlockMessage,
     this.attMode,
+    this.officeEndTime,
   });
 
   final bool mobileCheckinAllowed;
@@ -234,6 +235,9 @@ class CheckinContextModel {
   /// Server `att_mode` (foreman / limited / all_projects / none / remote).
   final String? attMode;
 
+  /// Server `office_end_time` (local "HH:mm"): when check-out opens today.
+  final String? officeEndTime;
+
   bool get hasBiotimeAssignment =>
       biotimeOffices.isNotEmpty || biotimeTerminals.isNotEmpty;
 
@@ -271,6 +275,7 @@ class CheckinContextModel {
       mobileBlockReason: _readStringOrNull(json['mobile_block_reason']),
       mobileBlockMessage: _readStringOrNull(json['mobile_block_message']),
       attMode: _readStringOrNull(json['att_mode']),
+      officeEndTime: _readStringOrNull(json['office_end_time']),
     );
   }
 }

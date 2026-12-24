@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:el_race/core/utils/network_error.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
+import 'package:el_race/data/services/auto_checkout_service.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
 import 'package:el_race/ui/presentation/signin/data/model.dart';
 import 'package:el_race/utils/urll_utils.dart';
@@ -57,7 +58,9 @@ class CheckinContextRepository {
       throw Exception('Check-in context data is missing.');
     }
 
-    return CheckinContextModel.fromJson(Map<String, dynamic>.from(data));
+    final model = CheckinContextModel.fromJson(Map<String, dynamic>.from(data));
+    await AutoCheckoutService.saveOfficeEndTime(model.officeEndTime);
+    return model;
   }
 
   /// Map search panel: staff_list + supervisor projects with coordinates.
