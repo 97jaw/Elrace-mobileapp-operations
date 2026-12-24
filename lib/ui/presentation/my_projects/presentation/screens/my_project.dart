@@ -132,7 +132,7 @@ class _MyProjectState extends State<MyProject> {
   }
 
   void _openAiAssistant() {
-    showElraceAiComingSoonDialog(context);
+    showElraceAiComingSoonNotice(context);
   }
 
   void _openGroupedProjectList({
