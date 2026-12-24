@@ -295,8 +295,8 @@ class _HomeScreenState extends State<HomeScreenPage>
                   return const SizedBox.shrink();
                 }
                 return Positioned(
-                  right: 16.w,
-                  bottom: MediaQuery.paddingOf(context).bottom + 92.h,
+                  right: HomeElraceAiFab.rightInset(),
+                  bottom: HomeElraceAiFab.bottomInset(context),
                   child: const HomeElraceAiFab(),
                 );
               },
