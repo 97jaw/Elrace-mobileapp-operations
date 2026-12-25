@@ -66,7 +66,7 @@ void main() {
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.width, HomeElraceAiFab.size);
     expect(image.height, HomeElraceAiFab.size);
-    expect(HomeElraceAiFab.size, greaterThan(58));
+    expect(HomeElraceAiFab.size, greaterThan(108));
     expect(
       find.byWidgetPredicate(
         (widget) =>
