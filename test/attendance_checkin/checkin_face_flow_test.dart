@@ -5,9 +5,7 @@ import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_templa
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_verify_screen.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 CheckinContextModel _ctx({bool face = false}) {
   return CheckinContextModel(

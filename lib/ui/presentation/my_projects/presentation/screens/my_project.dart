@@ -32,7 +32,6 @@ import 'package:el_race/ui/presentation/my_projects/presentation/widgets/project
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_view_switch_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_translate/flutter_translate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:el_race/ui/presentation/my_projects/projects_module.dart';
