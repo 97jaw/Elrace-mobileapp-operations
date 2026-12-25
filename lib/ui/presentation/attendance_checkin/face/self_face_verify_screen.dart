@@ -37,6 +37,16 @@ class SelfFaceVerifyScreen extends StatefulWidget {
   /// Check-in only and no fallback enrolled yet (`!has_face_fallback`).
   final bool canEnroll;
 
+  /// Enroll only helps when the profile photo itself is the problem.
+  @visibleForTesting
+  static bool shouldOfferEnroll({
+    required bool templateReady,
+    required bool mayEnroll,
+    required SelfFaceFailure failure,
+  }) {
+    return !templateReady && mayEnroll && failure == SelfFaceFailure.noPhoto;
+  }
+
   @override
   State<SelfFaceVerifyScreen> createState() => _SelfFaceVerifyScreenState();
 }
@@ -75,7 +85,7 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
     final device = await FaceMinDeviceCheck.evaluate();
     if (!device.passed) {
       _popResult(
-        SelfFaceVerifyResult(
+        const SelfFaceVerifyResult(
           verified: false,
           score: 0,
           livenessOk: false,
@@ -89,17 +99,33 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
     if (tpl.status == SelfFaceTemplateStatus.pending) {
       setState(() => _guidance = 'Preparing face check…');
       for (var i = 0;
-          i < 40 && tpl.status == SelfFaceTemplateStatus.pending;
+          i < 80 && tpl.status == SelfFaceTemplateStatus.pending;
           i++) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
+    }
+
+    if (tpl.status == SelfFaceTemplateStatus.pending) {
+      _popResult(
+        const SelfFaceVerifyResult(
+          verified: false,
+          score: 0,
+          livenessOk: false,
+          message: SelfFaceTemplateService.timeoutMessage,
+        ),
+      );
+      return;
     }
 
     final templateReady =
         tpl.status == SelfFaceTemplateStatus.ready && tpl.employeeId != null;
 
     // Primary enroll: profile photo unusable on check-in with no fallback yet.
-    if (!templateReady && _mayEnroll) {
+    if (SelfFaceVerifyScreen.shouldOfferEnroll(
+      templateReady: templateReady,
+      mayEnroll: _mayEnroll,
+      failure: tpl.failure,
+    )) {
       final camOk = await _openCamera(guidance: 'Capture a clearer face photo');
       if (!camOk) return;
       // Let the preview paint before takePicture / bottom sheet.

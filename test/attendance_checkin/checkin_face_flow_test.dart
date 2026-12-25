@@ -2,6 +2,7 @@ import 'package:el_race/core/site_management/face_recognition/profile_photo_face
 import 'package:el_race/ui/presentation/attendance_checkin/face/checkin_face_flow.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/checkin_success_screen.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_template_service.dart';
+import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_verify_screen.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -33,6 +34,73 @@ void main() {
       final db = SelfFaceTemplateService.instance.templateDb();
       expect(identical(db, ProfilePhotoFaceDb.self), isTrue);
       expect(identical(db, ProfilePhotoFaceDb.instance), isFalse);
+    });
+
+    test('timeoutMessage is a slow-phone message, not a photo message', () {
+      expect(
+        SelfFaceTemplateService.timeoutMessage.toLowerCase(),
+        contains('taking too long'),
+      );
+      expect(
+        SelfFaceTemplateService.timeoutMessage.toLowerCase(),
+        isNot(contains('profile photo')),
+      );
+    });
+
+    test('failureFor maps failed photo vs timeout', () {
+      expect(
+        SelfFaceTemplateService.failureFor(ProfileTemplateState.failed),
+        SelfFaceFailure.noPhoto,
+      );
+      expect(
+        SelfFaceTemplateService.failureFor(ProfileTemplateState.pending),
+        SelfFaceFailure.timeout,
+      );
+      expect(
+        SelfFaceTemplateService.failureFor(null),
+        SelfFaceFailure.timeout,
+      );
+      expect(
+        SelfFaceTemplateService.failureFor(ProfileTemplateState.ready),
+        SelfFaceFailure.timeout,
+      );
+    });
+  });
+
+  group('SelfFaceVerifyScreen.shouldOfferEnroll', () {
+    test('only when the profile photo is the problem', () {
+      expect(
+        SelfFaceVerifyScreen.shouldOfferEnroll(
+          templateReady: false,
+          mayEnroll: true,
+          failure: SelfFaceFailure.noPhoto,
+        ),
+        isTrue,
+      );
+      expect(
+        SelfFaceVerifyScreen.shouldOfferEnroll(
+          templateReady: false,
+          mayEnroll: true,
+          failure: SelfFaceFailure.timeout,
+        ),
+        isFalse,
+      );
+      expect(
+        SelfFaceVerifyScreen.shouldOfferEnroll(
+          templateReady: false,
+          mayEnroll: true,
+          failure: SelfFaceFailure.device,
+        ),
+        isFalse,
+      );
+      expect(
+        SelfFaceVerifyScreen.shouldOfferEnroll(
+          templateReady: true,
+          mayEnroll: true,
+          failure: SelfFaceFailure.noPhoto,
+        ),
+        isFalse,
+      );
     });
   });
 
