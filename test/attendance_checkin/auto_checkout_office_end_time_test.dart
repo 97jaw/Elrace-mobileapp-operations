@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('AutoCheckoutService stays switched off', () {
+    expect(AutoCheckoutService.enabled, isFalse);
+  });
+
   group('CheckinContextModel.office_end_time', () {
     test('parses office_end_time 12:00', () {
       final model = CheckinContextModel.fromJson({

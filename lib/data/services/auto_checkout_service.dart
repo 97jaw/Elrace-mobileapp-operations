@@ -19,6 +19,10 @@ class AutoCheckoutService {
   static const String _prefOfficeEndDate = 'officeEndTimeDate';
   static const int _autoCheckoutDelayMinutes = 10;
 
+  /// Auto checkout is switched off: the server locks the day after one mobile
+  /// check-out, so an automatic one would stop the user checking out later.
+  static const bool enabled = false;
+
   /// تهيئة خدمة الـ Auto Check-out
   static Future<void> initialize() async {
     try {
@@ -75,6 +79,10 @@ class AutoCheckoutService {
     try {
       // إلغاء أي مهام سابقة
       await Workmanager().cancelByUniqueName(uniqueName);
+      if (!enabled) {
+        debugPrint('ℹ️ Auto checkout disabled — nothing scheduled');
+        return;
+      }
 
       final now = DateTime.now();
       final end = _officeEndToday(now);
@@ -121,6 +129,10 @@ class AutoCheckoutService {
   /// تنفيذ Auto Check-out الآن (للاختبار)
   static Future<void> executeAutoCheckoutNow() async {
     try {
+      if (!enabled) {
+        debugPrint('ℹ️ Auto checkout disabled — skip');
+        return;
+      }
       debugPrint('🚀 Executing auto checkout now...');
       await _performAutoCheckout();
     } catch (e) {

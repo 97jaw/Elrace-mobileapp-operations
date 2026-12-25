@@ -163,6 +163,11 @@ Future<bool> _handleCounterResetTask() async {
 
 Future<bool> _handleAutoCheckoutTask() async {
   try {
+    if (!AutoCheckoutService.enabled) {
+      // Task left over from an older build: never check out, just remove it.
+      await AutoCheckoutService.cancelAutoCheckout();
+      return true;
+    }
     await AutoCheckoutService.executeAutoCheckoutNow();
     await AutoCheckoutService.scheduleAutoCheckout();
     return true;

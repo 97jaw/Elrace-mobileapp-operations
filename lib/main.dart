@@ -605,11 +605,8 @@ Future<void> _initPrayerAndCheckoutServices() async {
         _syncAttendanceStatusIfLoggedIn(),
       ]);
 
-      final isCheckedIn = SharedPref().getPreferenceBoolean('isCheckedIn');
-      if (isCheckedIn) {
-        await AutoCheckoutService.scheduleAutoCheckout();
-        debugPrint('✅ Auto checkout scheduled');
-      }
+      // Auto checkout is off: clear any task an older build registered.
+      await AutoCheckoutService.cancelAutoCheckout();
     } catch (e) {
       print('❌ Attendance sync error: $e');
     }
