@@ -13,6 +13,7 @@ CheckinContextModel _context({
   bool? canCheckOut,
   CheckinCheckoutMode checkoutMode = CheckinCheckoutMode.open,
   String? checkoutMessage,
+  bool checkoutComplete = false,
 }) {
   return CheckinContextModel(
     mobileCheckinAllowed: mobile,
@@ -24,6 +25,7 @@ CheckinContextModel _context({
       canCheckOut: canCheckOut ?? (checkedIn || checkedOut),
       checkoutMode: checkoutMode,
       checkoutMessage: checkoutMessage,
+      checkoutComplete: checkoutComplete,
       checkInTime: checkedIn ? '08:00:00' : null,
       checkOutTime: checkedOut ? '17:00:00' : null,
       checkInRecordId: checkedIn || checkedOut ? 1 : null,
@@ -220,6 +222,38 @@ void main() {
       );
     });
 
+    test('checkoutComplete disables check-out even when checked in', () {
+      final today = _context(
+        checkedIn: true,
+        checkedOut: true,
+        checkoutComplete: true,
+      ).todayStatus;
+      expect(
+        CheckinSheetLogic.checkOutEnabled(
+          cardState: CheckinLocationCardState.inside,
+          today: today,
+          apiLoading: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('checkoutComplete false keeps check-out available', () {
+      final today = _context(
+        checkedIn: true,
+        checkedOut: true,
+        checkoutComplete: false,
+      ).todayStatus;
+      expect(
+        CheckinSheetLogic.checkOutEnabled(
+          cardState: CheckinLocationCardState.inside,
+          today: today,
+          apiLoading: false,
+        ),
+        isTrue,
+      );
+    });
+
     test('remote → anywhere card', () {
       final state = CheckinSheetLogic.cardState(
         context: _context(locationRequired: true, remote: true),
@@ -338,6 +372,25 @@ void main() {
     });
   });
 
+  test('today_status parses checkout_complete', () {
+    final complete = CheckinTodayStatus.fromJson({
+      'checked_in': true,
+      'checked_out': true,
+      'checkout_complete': true,
+      'check_in_record_id': 1,
+      'is_today': true,
+    });
+    expect(complete.checkoutComplete, isTrue);
+
+    final missing = CheckinTodayStatus.fromJson({
+      'checked_in': true,
+      'checked_out': true,
+      'check_in_record_id': 1,
+      'is_today': true,
+    });
+    expect(missing.checkoutComplete, isFalse);
+  });
+
   test('context parses Projects Attendance block keys', () {
     final model = CheckinContextModel.fromJson({
       'mobile_checkin_allowed': false,
@@ -370,7 +423,8 @@ void main() {
       'Use the attendance device.',
     );
     expect(
-      CheckinSheetLogic.infoStripMessage(CheckinLocationCardState.mobileDisabled),
+      CheckinSheetLogic.infoStripMessage(
+          CheckinLocationCardState.mobileDisabled),
       'Mobile check-in is not enabled for your profile',
     );
   });

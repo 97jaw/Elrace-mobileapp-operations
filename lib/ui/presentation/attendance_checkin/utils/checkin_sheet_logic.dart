@@ -118,6 +118,8 @@ abstract final class CheckinSheetLogic {
   }) {
     if (apiLoading) return false;
     if (!actionsAvailable(cardState)) return false;
+    // Rollout: one mobile check-out per day, then the day is complete.
+    if (today.checkoutComplete) return false;
     // Has a check-in today (incl. mid-day gate exit). checkout_mode only
     // changes the tap dialog — never disables the button.
     return today.checkedIn || today.checkInRecordId != null;

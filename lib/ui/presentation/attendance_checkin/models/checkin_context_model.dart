@@ -84,8 +84,8 @@ class CheckinAllowedProject {
         fallback: 100,
       ),
       accessType: json['access_type']?.toString() ?? 'staff',
-      hasCoordinates: json['has_coordinates'] != false &&
-          _hasValidCoordinates(lat, lng),
+      hasCoordinates:
+          json['has_coordinates'] != false && _hasValidCoordinates(lat, lng),
       isSelected: json['is_selected'] == true,
       locationMissingMessage:
           json['location_missing_message']?.toString() ?? '',
@@ -131,6 +131,7 @@ class CheckinTodayStatus {
     this.canCheckOut = false,
     this.checkoutMode = CheckinCheckoutMode.open,
     this.checkoutMessage,
+    this.checkoutComplete = false,
   });
 
   final bool checkedIn;
@@ -138,6 +139,9 @@ class CheckinTodayStatus {
   final bool canCheckOut;
   final CheckinCheckoutMode checkoutMode;
   final String? checkoutMessage;
+
+  /// Server `checkout_complete`: mobile check-out done today, no more check-out.
+  final bool checkoutComplete;
   final String? checkInTime;
   final String? checkOutTime;
   final int? checkInRecordId;
@@ -159,6 +163,7 @@ class CheckinTodayStatus {
       canCheckOut: canCheckOut,
       checkoutMode: mode,
       checkoutMessage: (msg == null || msg.isEmpty) ? null : msg,
+      checkoutComplete: json['checkout_complete'] == true,
       checkInTime: json['check_in_time']?.toString(),
       checkOutTime: json['check_out_time']?.toString(),
       checkInRecordId: recordId,
@@ -172,6 +177,7 @@ class CheckinTodayStatus {
     canCheckOut: false,
     checkoutMode: CheckinCheckoutMode.open,
     checkoutMessage: null,
+    checkoutComplete: false,
     checkInTime: null,
     checkOutTime: null,
     checkInRecordId: null,

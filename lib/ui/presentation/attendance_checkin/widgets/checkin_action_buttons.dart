@@ -160,8 +160,7 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
     }
     if (!mounted) return null;
     // Enroll only on check-in, and only while no fallback photo exists yet.
-    final canEnroll =
-        isCheckIn && !widget.contextModel.hasFaceFallback;
+    final canEnroll = isCheckIn && !widget.contextModel.hasFaceFallback;
     final result = await Navigator.of(context).push<SelfFaceVerifyResult>(
       MaterialPageRoute(
         builder: (_) => SelfFaceVerifyScreen(
@@ -194,8 +193,8 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
       case CheckinCheckoutTapKind.notRequiredInfo:
         await _showCheckoutInfoDialog(
           title: 'Job Mission',
-          message: today.checkoutMessage ??
-              'Job Mission – check-out not required',
+          message:
+              today.checkoutMessage ?? 'Job Mission – check-out not required',
         );
         return;
       case CheckinCheckoutTapKind.warnConfirm:
@@ -220,8 +219,8 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
       if (!mounted) return;
       await _showCheckoutInfoDialog(
         title: 'Face check',
-        message: face.message ??
-            'Face not matched. Please try again or contact HR.',
+        message:
+            face.message ?? 'Face not matched. Please try again or contact HR.',
       );
       return;
     }
@@ -496,9 +495,11 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
               _setLoading(state.isLoading);
             } else if (state is CheckedOutST) {
               _setLoading(false);
+              widget.onContextRefresh?.call();
               await _openSuccess(isCheckIn: false);
             } else if (state is CheckOutWarningST) {
               _setLoading(false);
+              widget.onContextRefresh?.call();
               await _openSuccess(isCheckIn: false);
             } else if (state is CheckOutErrorST) {
               _setLoading(false);
@@ -509,6 +510,11 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
                 title: 'Check-Out Error',
                 message: state.errorMessage,
               );
+              if (state.errorMessage
+                  .toLowerCase()
+                  .contains('already completed')) {
+                widget.onContextRefresh?.call();
+              }
             }
           },
         ),
@@ -541,7 +547,33 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
                       loading: _apiLoading && checkOutOn,
                       onTap: _onCheckOut,
                     ),
-                    if (today.checkedOut && lastOutLabel != null) ...[
+                    if (today.checkoutComplete) ...[
+                      SizedBox(height: 4.h),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.check_circle,
+                            size: 14.sp,
+                            color: const Color(0xFF16A34A),
+                          ),
+                          SizedBox(width: 4.w),
+                          Flexible(
+                            child: Text(
+                              lastOutLabel != null
+                                  ? 'Attendance complete · Out $lastOutLabel'
+                                  : 'Attendance complete',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.sp,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF16A34A),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else if (today.checkedOut && lastOutLabel != null) ...[
                       SizedBox(height: 4.h),
                       Text(
                         'Last out $lastOutLabel',
