@@ -90,6 +90,7 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
           score: 0,
           livenessOk: false,
           message: SelfFaceTemplateService.deviceMessage,
+          deviceIssue: 'device',
         ),
       );
       return;
@@ -112,6 +113,7 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
           score: 0,
           livenessOk: false,
           message: SelfFaceTemplateService.timeoutMessage,
+          deviceIssue: 'timeout',
         ),
       );
       return;
@@ -155,6 +157,11 @@ class _SelfFaceVerifyScreenState extends State<SelfFaceVerifyScreen> {
           score: 0,
           livenessOk: false,
           message: tpl.reason ?? SelfFaceTemplateService.noPhotoMessage,
+          deviceIssue: tpl.failure == SelfFaceFailure.device
+              ? 'device'
+              : tpl.failure == SelfFaceFailure.timeout
+                  ? 'timeout'
+                  : null,
         ),
       );
       return;

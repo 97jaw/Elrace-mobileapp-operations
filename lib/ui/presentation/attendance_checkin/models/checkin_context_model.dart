@@ -197,6 +197,7 @@ class CheckinContextModel {
     this.remote = false,
     this.faceRequired = false,
     this.hasFaceFallback = false,
+    this.faceSelfExemptAllowed = false,
     this.profilePhotoUrl,
     this.mobileBlockReason,
     this.mobileBlockMessage,
@@ -226,6 +227,9 @@ class CheckinContextModel {
   /// Server `has_face_fallback` — employee already enrolled a fallback photo.
   /// Missing/old server → false (enroll still offered on check-in).
   final bool hasFaceFallback;
+
+  /// Server `face_self_exempt_allowed`: foreman may skip face on a low-end phone.
+  final bool faceSelfExemptAllowed;
 
   /// Profile photo URL for the success card + self template warm.
   final String? profilePhotoUrl;
@@ -277,6 +281,7 @@ class CheckinContextModel {
       remote: json['remote'] == true,
       faceRequired: json['face_required'] == true,
       hasFaceFallback: json['has_face_fallback'] == true,
+      faceSelfExemptAllowed: json['face_self_exempt_allowed'] == true,
       profilePhotoUrl: (photo == null || photo.isEmpty) ? null : photo,
       mobileBlockReason: _readStringOrNull(json['mobile_block_reason']),
       mobileBlockMessage: _readStringOrNull(json['mobile_block_message']),

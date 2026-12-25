@@ -3,14 +3,18 @@ class UrlUtil {
   static const String login = 'login/new';
   static const String contactApi = 'employee/listx';
   static const String employeeProfileApi = 'employee/profile';
-  static const String employeeProfileDirectoryApi = 'employee/profile/directory';
+  static const String employeeProfileDirectoryApi =
+      'employee/profile/directory';
   static const String employeeProfileContractApi = 'employee/profile/contract';
-  static const String employeeProfileDocumentsApi = 'employee/profile/documents';
+  static const String employeeProfileDocumentsApi =
+      'employee/profile/documents';
   static const String employeeProfileFleetApi = 'employee/profile/fleet';
   static const String checkInApi = 'check_in';
   static const String checkOutApi = 'check_out';
   static const String checkinContextApi = 'attendance/checkin_context';
   static const String checkinProjectsApi = 'attendance/checkin_projects';
+  static const String faceDeviceExemptionApi =
+      'attendance/face_device_exemption';
   static const String validateUserLocationApi = 'validate_user_location';
   static const String attendanceListApi = 'attendance/list';
   static const String mediaAttachmentsApi = 'media_attachments';

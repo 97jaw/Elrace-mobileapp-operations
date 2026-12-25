@@ -2,6 +2,7 @@ import 'package:el_race/core/site_management/face_recognition/profile_photo_face
 import 'package:el_race/ui/presentation/attendance_checkin/face/checkin_face_flow.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/checkin_success_screen.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_template_service.dart';
+import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_verify_result.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_verify_screen.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
 import 'package:flutter/material.dart';
@@ -153,6 +154,86 @@ void main() {
         'biotime_terminals': const [],
       });
       expect(model.hasFaceFallback, isTrue);
+    });
+
+    test('face_self_exempt_allowed true / missing false', () {
+      final allowed = CheckinContextModel.fromJson({
+        'mobile_checkin_allowed': true,
+        'face_self_exempt_allowed': true,
+        'biotime_offices': const [],
+        'biotime_terminals': const [],
+      });
+      expect(allowed.faceSelfExemptAllowed, isTrue);
+
+      final missing = CheckinContextModel.fromJson({
+        'mobile_checkin_allowed': true,
+        'biotime_offices': const [],
+        'biotime_terminals': const [],
+      });
+      expect(missing.faceSelfExemptAllowed, isFalse);
+    });
+  });
+
+  group('SelfFaceVerifyResult.isLowEndDevice', () {
+    test('deviceIssue set is low-end, failedMatch is not', () {
+      const device = SelfFaceVerifyResult(
+        verified: false,
+        score: 0,
+        livenessOk: false,
+        deviceIssue: 'device',
+      );
+      expect(device.isLowEndDevice, isTrue);
+      expect(SelfFaceVerifyResult.failedMatch.isLowEndDevice, isFalse);
+    });
+  });
+
+  group('CheckinFaceFlow.showLowEndProceed', () {
+    const device = SelfFaceVerifyResult(
+      verified: false,
+      score: 0,
+      livenessOk: false,
+      deviceIssue: 'device',
+    );
+    const timeout = SelfFaceVerifyResult(
+      verified: false,
+      score: 0,
+      livenessOk: false,
+      deviceIssue: 'timeout',
+    );
+    const noPhoto = SelfFaceVerifyResult(
+      verified: false,
+      score: 0,
+      livenessOk: false,
+      message: SelfFaceTemplateService.noPhotoMessage,
+    );
+
+    test('device or timeout + allowed shows proceed', () {
+      expect(
+        CheckinFaceFlow.showLowEndProceed(face: device, allowed: true),
+        isTrue,
+      );
+      expect(
+        CheckinFaceFlow.showLowEndProceed(face: timeout, allowed: true),
+        isTrue,
+      );
+    });
+
+    test('not allowed, noPhoto, or failedMatch stay hidden', () {
+      expect(
+        CheckinFaceFlow.showLowEndProceed(face: device, allowed: false),
+        isFalse,
+      );
+      expect(
+        CheckinFaceFlow.showLowEndProceed(face: noPhoto, allowed: true),
+        isFalse,
+      );
+      expect(
+        CheckinFaceFlow.showLowEndProceed(
+          face: SelfFaceVerifyResult.failedMatch,
+          allowed: true,
+        ),
+        isFalse,
+      );
     });
   });
 }

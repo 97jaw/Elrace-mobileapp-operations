@@ -5,8 +5,10 @@ import 'package:el_race/core/utils/checkin_permission_gate.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/data/services/auto_checkout_service.dart';
 import 'package:el_race/data/services/checkin_reminder_notification_service.dart';
+import 'package:el_race/ui/presentation/attendance_checkin/data/checkin_context_repository.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/checkin_face_flow.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/checkin_success_screen.dart';
+import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_template_service.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_verify_result.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/face/self_face_verify_screen.dart';
 import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_context_model.dart';
@@ -120,6 +122,23 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
         if (CheckinFaceFlow.shouldVerify(widget.contextModel) &&
             !face.verified) {
           if (!mounted) return;
+          if (CheckinFaceFlow.showLowEndProceed(
+            face: face,
+            allowed: widget.contextModel.faceSelfExemptAllowed,
+          )) {
+            final proceed = await _lowEndProceedDialog(
+              message: face.message ?? SelfFaceTemplateService.deviceMessage,
+              isCheckIn: true,
+            );
+            if (proceed != true || !mounted) return;
+            final ok = await _requestExemption(
+              reason: face.deviceIssue!,
+              action: 'check_in',
+            );
+            if (!ok || !mounted) return;
+            await _performCheckIn(face: null);
+            return;
+          }
           await _showCheckoutInfoDialog(
             title: 'Face check',
             message: face.message ??
@@ -217,6 +236,23 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
     if (face == null) return;
     if (CheckinFaceFlow.shouldVerify(widget.contextModel) && !face.verified) {
       if (!mounted) return;
+      if (CheckinFaceFlow.showLowEndProceed(
+        face: face,
+        allowed: widget.contextModel.faceSelfExemptAllowed,
+      )) {
+        final proceed = await _lowEndProceedDialog(
+          message: face.message ?? SelfFaceTemplateService.deviceMessage,
+          isCheckIn: false,
+        );
+        if (proceed != true || !mounted) return;
+        final ok = await _requestExemption(
+          reason: face.deviceIssue!,
+          action: 'check_out',
+        );
+        if (!ok || !mounted) return;
+        await _performCheckOut(face: null);
+        return;
+      }
       await _showCheckoutInfoDialog(
         title: 'Face check',
         message:
@@ -239,6 +275,76 @@ class _CheckinActionButtonsState extends State<CheckinActionButtons> {
         fontWeight: FontWeight.w500,
         color: HomeGlassTheme.textPrimary,
       );
+
+  /// Same look as [_showCheckoutInfoDialog], plus the proceed button.
+  Future<bool?> _lowEndProceedDialog({
+    required String message,
+    required bool isCheckIn,
+  }) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Text(
+            'Face check',
+            style: GoogleFonts.poppins(
+              fontSize: 16.sp,
+              fontWeight: FontWeight.w700,
+              color: HomeGlassTheme.textPrimary,
+            ),
+          ),
+          content: Text(message, style: _dialogBodyStyle),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(
+                isCheckIn
+                    ? 'Notify & Proceed to Check In'
+                    : 'Notify & Proceed to Check Out',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  color: HomeGlassTheme.bottleGreen,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<bool> _requestExemption({
+    required String reason,
+    required String action,
+  }) async {
+    _setLoading(true);
+    final res = await CheckinContextRepository()
+        .requestFaceDeviceExemption(reason: reason, action: action);
+    _setLoading(false);
+    if (!res.ok) {
+      if (mounted) {
+        await _showCheckoutInfoDialog(
+          title: 'Face check',
+          message: res.error ?? 'Request failed.',
+        );
+      }
+      return false;
+    }
+    widget.onContextRefresh?.call(); // face_required → false from now on
+    return true;
+  }
 
   Future<void> _showCheckoutInfoDialog({
     required String title,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:el_race/core/site_management/face_recognition/face_min_device_check.dart';
 import 'package:el_race/core/utils/network_error.dart';
 import 'package:el_race/core/utils/shared_pref.dart';
 import 'package:el_race/data/services/auto_checkout_service.dart';
@@ -8,6 +9,7 @@ import 'package:el_race/ui/presentation/attendance_checkin/models/checkin_contex
 import 'package:el_race/ui/presentation/signin/data/model.dart';
 import 'package:el_race/utils/urll_utils.dart';
 import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 
 class CheckinContextRepository {
   Future<CheckinContextModel> fetchCheckinContext() async {
@@ -40,7 +42,8 @@ class CheckinContextRepository {
       throw Exception(friendlyNetworkError(e));
     }
     if (response.statusCode != 200) {
-      throw Exception('Failed to load check-in context: ${response.statusCode}');
+      throw Exception(
+          'Failed to load check-in context: ${response.statusCode}');
     }
 
     final decoded = jsonDecode(response.body);
@@ -50,7 +53,8 @@ class CheckinContextRepository {
     }
 
     if (result['status'] == 'error') {
-      throw Exception(result['message']?.toString() ?? 'Check-in context error.');
+      throw Exception(
+          result['message']?.toString() ?? 'Check-in context error.');
     }
 
     final data = result['data'];
@@ -61,6 +65,65 @@ class CheckinContextRepository {
     final model = CheckinContextModel.fromJson(Map<String, dynamic>.from(data));
     await AutoCheckoutService.saveOfficeEndTime(model.officeEndTime);
     return model;
+  }
+
+  /// Foreman on a low-end phone: turn off face check for this account.
+  Future<({bool ok, String? error})> requestFaceDeviceExemption({
+    required String reason, // 'device' | 'timeout'
+    required String action, // 'check_in' | 'check_out'
+  }) async {
+    final token = await _resolveToken();
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'No valid session. Token is missing.');
+    }
+
+    try {
+      final device = await FaceMinDeviceCheck.evaluate();
+      final pkg = await PackageInfo.fromPlatform();
+      final url =
+          Uri.parse('${UrlUtil.baseUrl}${UrlUtil.faceDeviceExemptionApi}');
+      final response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'jsonrpc': '2.0',
+              'params': {
+                'reason': reason,
+                'action': action,
+                'device': {
+                  'model': device.model,
+                  'os': device.osLabel,
+                  'ram_gb': device.ramGb,
+                  'emb_ms': device.embMs,
+                  'pad_ms': device.padPairMs,
+                  'app_version': '${pkg.version}+${pkg.buildNumber}',
+                },
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        return (ok: false, error: 'Request failed.');
+      }
+      final decoded = jsonDecode(response.body);
+      final result = decoded is Map ? decoded['result'] : null;
+      if (result is Map && result['status'] == 'success') {
+        return (ok: true, error: null);
+      }
+      final message = result is Map ? result['message']?.toString() : null;
+      return (
+        ok: false,
+        error:
+            (message == null || message.isEmpty) ? 'Request failed.' : message,
+      );
+    } catch (e) {
+      return (ok: false, error: friendlyNetworkError(e));
+    }
   }
 
   /// Map search panel: staff_list + supervisor projects with coordinates.
@@ -100,7 +163,8 @@ class CheckinContextRepository {
       throw Exception(friendlyNetworkError(e));
     }
     if (response.statusCode != 200) {
-      throw Exception('Failed to load check-in projects: ${response.statusCode}');
+      throw Exception(
+          'Failed to load check-in projects: ${response.statusCode}');
     }
 
     final decoded = jsonDecode(response.body);
@@ -140,7 +204,8 @@ class CheckinContextRepository {
       throw Exception('No valid session. Token is missing.');
     }
 
-    final url = Uri.parse('${UrlUtil.baseUrl}${UrlUtil.validateUserLocationApi}');
+    final url =
+        Uri.parse('${UrlUtil.baseUrl}${UrlUtil.validateUserLocationApi}');
     final http.Response response;
     try {
       response = await http
