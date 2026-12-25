@@ -23,8 +23,8 @@ import 'package:el_race/ui/presentation/my_projects/presentation/widgets/client_
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_glass_chrome.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_metallic_kpi_row.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/models/projects_group_hub_filters.dart';
-import 'package:el_race/ui/presentation/home_screen/widgets/home_elrace_ai_fab.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/utils/projects_dashboard_access.dart';
+import 'package:el_race/ui/presentation/productivity/widgets/productivity_coming_soon.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_group_hub_screen.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/models/projects_list_context.dart';
 import 'package:el_race/ui/presentation/my_projects/presentation/widgets/projects_section_frame.dart';
@@ -132,7 +132,10 @@ class _MyProjectState extends State<MyProject> {
   }
 
   void _openAiAssistant() {
-    showElraceAiComingSoonNotice(context);
+    showHomeBottomNoticeSnackBar(
+      context,
+      message: 'Elrace Ai features coming soon',
+    );
   }
 
   void _openGroupedProjectList({
